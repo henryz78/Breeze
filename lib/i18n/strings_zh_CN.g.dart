@@ -2306,6 +2306,9 @@ class Translations$comicInfo$zh_CN {
 	/// zh-CN: '未授予所有文件访问权限，导出已取消'
 	String get exportPermissionDenied => '未授予所有文件访问权限，导出已取消';
 
+	/// zh-CN: '下载的图片文件已丢失，无法导出'
+	String get exportFilesMissing => '下载的图片文件已丢失，无法导出';
+
 	/// zh-CN: '导出失败，请重试。 $error'
 	String exportFailedWithError({required Object error}) => '导出失败，请重试。\n${error}';
 
@@ -6082,6 +6085,7 @@ extension on Translations {
 			'comicInfo.likeFailed' => ({required Object error}) => '点赞失败: ${error}',
 			'comicInfo.loadFailedWithError' => ({required Object error}) => '${error}\n加载失败，请重试。',
 			'comicInfo.exportPermissionDenied' => '未授予所有文件访问权限，导出已取消',
+			'comicInfo.exportFilesMissing' => '下载的图片文件已丢失，无法导出',
 			'comicInfo.exportFailedWithError' => ({required Object error}) => '导出失败，请重试。\n${error}',
 			'comicInfo.exportDirectory' => ({required Object displayPath}) => '导出目录：${displayPath}',
 			'comicInfo.exportPathTooLong' => '导出目录路径过长，无法创建有效的导出结构',
@@ -6388,9 +6392,9 @@ extension on Translations {
 			'comments.postComment' => '发表评论',
 			'comments.postCommentHint' => '输入评论内容',
 			'comments.postReply' => '回复评论',
-			'comments.postReplyHint' => '输入回复内容',
 			_ => null,
 		} ?? switch (path) {
+			'comments.postReplyHint' => '输入回复内容',
 			'comments.cancel' => '取消',
 			'comments.confirm' => '确认',
 			'comments.postSuccess' => '发布成功',
@@ -6902,9 +6906,9 @@ extension on Translations {
 			'download.cancelAll' => '取消全部',
 			'download.cancelAllConfirm' => ({required Object count}) => '确定要取消全部 ${count} 个下载任务吗？已完成的章节不会被删除。',
 			'download.cancelGroup' => '取消该漫画的全部任务',
-			'download.cancelGroupConfirm' => ({required Object comicName, required Object count}) => '确定要取消 ${comicName} 的全部 ${count} 个下载任务吗？已完成的章节不会被删除。',
 			_ => null,
 		} ?? switch (path) {
+			'download.cancelGroupConfirm' => ({required Object comicName, required Object count}) => '确定要取消 ${comicName} 的全部 ${count} 个下载任务吗？已完成的章节不会被删除。',
 			'download.cancelSelectedConfirm' => ({required Object count}) => '确定要取消下载已选中的 ${count} 个章节吗？',
 			'download.tasksCancelled' => '已取消下载任务',
 			'download.paused' => '已暂停',

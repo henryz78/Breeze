@@ -868,6 +868,7 @@ class _Translations$comicInfo$en_US extends Translations$comicInfo$zh_CN {
 	@override String likeFailed({required Object error}) => 'Like failed: ${error}';
 	@override String loadFailedWithError({required Object error}) => '${error}\nLoading failed, please retry.';
 	@override String get exportPermissionDenied => 'All files access permission not granted, export cancelled';
+	@override String get exportFilesMissing => 'The downloaded image files are missing, so this comic cannot be exported';
 	@override String exportFailedWithError({required Object error}) => 'Export failed, please retry.\n${error}';
 	@override String exportDirectory({required Object displayPath}) => 'Export directory: ${displayPath}';
 	@override String get exportPathTooLong => 'Export directory path is too long to create a valid structure';
@@ -2804,6 +2805,7 @@ extension on TranslationsEnUs {
 			'comicInfo.likeFailed' => ({required Object error}) => 'Like failed: ${error}',
 			'comicInfo.loadFailedWithError' => ({required Object error}) => '${error}\nLoading failed, please retry.',
 			'comicInfo.exportPermissionDenied' => 'All files access permission not granted, export cancelled',
+			'comicInfo.exportFilesMissing' => 'The downloaded image files are missing, so this comic cannot be exported',
 			'comicInfo.exportFailedWithError' => ({required Object error}) => 'Export failed, please retry.\n${error}',
 			'comicInfo.exportDirectory' => ({required Object displayPath}) => 'Export directory: ${displayPath}',
 			'comicInfo.exportPathTooLong' => 'Export directory path is too long to create a valid structure',
@@ -3110,9 +3112,9 @@ extension on TranslationsEnUs {
 			'comments.postCommentHint' => 'Enter comment content',
 			'comments.postReply' => 'Reply',
 			'comments.postReplyHint' => 'Enter reply content',
-			'comments.cancel' => 'Cancel',
 			_ => null,
 		} ?? switch (path) {
+			'comments.cancel' => 'Cancel',
 			'comments.confirm' => 'Confirm',
 			'comments.postSuccess' => 'Posted successfully',
 			'comments.postFailed' => ({required Object error}) => 'Failed to post: ${error}',
@@ -3624,9 +3626,9 @@ extension on TranslationsEnUs {
 			'download.cancelAllConfirm' => ({required Object count}) => 'Cancel all ${count} download tasks? Completed chapters will not be deleted.',
 			'download.cancelGroup' => 'Cancel all tasks for this comic',
 			'download.cancelGroupConfirm' => ({required Object count, required Object comicName}) => 'Cancel all ${count} download tasks for ${comicName}? Completed chapters will not be deleted.',
-			'download.cancelSelectedConfirm' => ({required Object count}) => 'Cancel downloading the ${count} selected chapters?',
 			_ => null,
 		} ?? switch (path) {
+			'download.cancelSelectedConfirm' => ({required Object count}) => 'Cancel downloading the ${count} selected chapters?',
 			'download.tasksCancelled' => 'Download tasks cancelled',
 			'download.paused' => 'Paused',
 			'download.completed' => 'Completed',

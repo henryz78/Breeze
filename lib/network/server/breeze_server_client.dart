@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/network/server/breeze_server_plugins.dart';
 import 'package:zephyr/network/server/server_auth.dart';
 import 'package:zephyr/network/server/server_endpoint.dart';
@@ -906,6 +907,23 @@ class BreezeServerClient {
       <String, dynamic>{'ids': ids},
     );
     return _int(json['cancelled']);
+  }
+
+  /// 确认能够导出；浏览器自己下载时，失败原因传不回页面。
+  Future<void> checkExport({
+    required String source,
+    required String comicId,
+  }) async {
+    final response = await _http
+        .head(Uri.parse(buildExportUrl(source: source, comicId: comicId)))
+        .timeout(requestTimeout);
+    if (response.statusCode == 200) return;
+    throw BreezeServerException(
+      response.statusCode == 404
+          ? t.comicInfo.exportFilesMissing
+          : 'HTTP ${response.statusCode}',
+      statusCode: response.statusCode,
+    );
   }
 
   /// `DELETE /api/v1/downloads/comics/{source}/{comicId}`

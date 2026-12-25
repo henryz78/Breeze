@@ -231,6 +231,16 @@ async fn download_task_end_to_end_asset_and_export() {
     let detail = common::get(&router, &format!("/api/v1/downloads/comics/{uuid}/comic-1")).await;
     assert_eq!(detail.json()["comic"]["chapterCount"], json!(1));
 
+    // 图片文件被手动删掉后，导出要报错，而不是给一个空压缩包
+    for file in files_under(&downloads_root).await {
+        std::fs::remove_file(file).unwrap();
+    }
+    let export = format!("/api/v1/downloads/comics/{uuid}/comic-1/export");
+    for method in [Method::HEAD, Method::GET] {
+        let response = common::call(&router, method, &export, None).await;
+        assert_eq!(response.status, StatusCode::NOT_FOUND);
+    }
+
     // 11) 删除整本 → 记录 404、目录清空
     let deleted =
         common::delete(&router, &format!("/api/v1/downloads/comics/{uuid}/comic-1")).await;

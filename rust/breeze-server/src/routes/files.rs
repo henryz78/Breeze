@@ -72,15 +72,15 @@ fn run(space: &FileSpace, operation: &str, request: &Operation) -> ApiResult<Val
             &resolve(space, path)?,
             &resolve(space, &request.to)?,
         )
-        .map_err(archive_error)?,
+        .map_err(|error| archive_error(space, error))?,
         "extract-backup" => data_backup::extract_data_backup_zip_blocking(
             &resolve(space, path)?,
             &resolve(space, &request.to)?,
         )
-        .map_err(archive_error)?,
+        .map_err(|error| archive_error(space, error))?,
         "backup-config" => {
             let config = data_backup::read_data_backup_config_blocking(&resolve(space, path)?)
-                .map_err(archive_error)?;
+                .map_err(|error| archive_error(space, error))?;
             return Ok(json!({ "config": config }));
         }
         "create-backup" => {
@@ -225,6 +225,6 @@ fn io_error(error: std::io::Error) -> ApiError {
 }
 
 /// 压缩包损坏、缺少内容等都是用户选错了文件，把原因告诉用户。
-fn archive_error(error: anyhow::Error) -> ApiError {
-    ApiError::bad_request(format!("{error:#}"))
+fn archive_error(space: &FileSpace, error: anyhow::Error) -> ApiError {
+    ApiError::bad_request(space.hide_real_paths(&format!("{error:#}")))
 }

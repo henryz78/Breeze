@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use crate::db::downloads::{self, ChapterRecord};
 use crate::error::{ApiError, ApiResult};
 use crate::services::download_worker::{DeleteChapterOutcome, EnqueueRequest, TaskView};
-use crate::services::export::{comic_entries, safe_entry_name, stream_zip};
+use crate::services::export::{comic_entries, has_no_pages, safe_entry_name, stream_zip};
 use crate::services::image;
 use crate::state::AppState;
 
@@ -299,6 +299,9 @@ pub async fn export_comic(
     }
 
     let entries = comic_entries(&record, selected, &state.config.downloads_root());
+    if has_no_pages(&entries) {
+        return Err(ApiError::not_found("downloaded images are missing"));
+    }
     let file_name = format!(
         "{}.{extension}",
         safe_entry_name(&record.title, &record.comic_id)

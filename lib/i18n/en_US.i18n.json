@@ -732,6 +732,7 @@
     "likeFailed": "Like failed: $error",
     "loadFailedWithError": "$error\nLoading failed, please retry.",
     "exportPermissionDenied": "All files access permission not granted, export cancelled",
+    "exportFilesMissing": "The downloaded image files are missing, so this comic cannot be exported",
     "exportFailedWithError": "Export failed, please retry.\n$error",
     "exportDirectory": "Export directory: $displayPath",
     "exportPathTooLong": "Export directory path is too long to create a valid structure",

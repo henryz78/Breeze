@@ -93,6 +93,19 @@ impl FileSpace {
             .any(|root| path == root)
     }
 
+    /// 把错误信息里的真实路径换成客户端看到的路径。
+    pub fn hide_real_paths(&self, message: &str) -> String {
+        [
+            (&self.workspace, "/cache"),
+            (&self.files, "/files"),
+            (&self.downloads, "/downloads"),
+        ]
+        .into_iter()
+        .fold(message.to_string(), |message, (real, shown)| {
+            message.replace(&*real.to_string_lossy(), shown)
+        })
+    }
+
     pub fn stat(&self, path: &str) -> std::io::Result<Option<FileInfo>> {
         match std::fs::metadata(self.resolve(path)?) {
             Ok(metadata) => Ok(Some(describe(path.to_string(), &metadata))),

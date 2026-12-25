@@ -155,6 +155,14 @@ async fn archives_are_extracted_and_backups_round_trip() {
         b"image"
     );
 
+    // 损坏的压缩包：报错里只出现客户端看到的路径。
+    write(&router, "/cache/bad.cbz", "not an archive").await;
+    let extract = json!({ "path": "/cache/bad.cbz", "to": "/cache/bad" });
+    let response = operate(&router, "extract-comic", extract).await;
+    assert_eq!(response.status, StatusCode::BAD_REQUEST);
+    let real = workspace.to_string_lossy().into_owned();
+    assert!(!response.text().contains(&real), "{}", response.text());
+
     write(&router, "/cache/data/config.json", "{\"version\":\"1\"}").await;
     write(&router, "/downloads/f_1/page", "page").await;
     let create =

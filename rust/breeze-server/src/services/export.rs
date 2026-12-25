@@ -165,6 +165,13 @@ pub fn comic_entries(
     entries
 }
 
+/// 章节图片是否都已不在磁盘上（例如下载目录被手动清空）。
+pub fn has_no_pages(entries: &[ExportEntry]) -> bool {
+    !entries
+        .iter()
+        .any(|entry| matches!(entry.source, ExportSource::File(_)) && entry.name.contains('/'))
+}
+
 /// 生成一个流式 ZIP 响应体。
 pub fn stream_zip(entries: Vec<ExportEntry>) -> ReceiverStream<Result<Bytes, io::Error>> {
     let (tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
