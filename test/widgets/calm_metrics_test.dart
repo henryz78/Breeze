@@ -177,6 +177,26 @@ void main() {
     );
   });
 
+  test('显示器逻辑尺寸：原生按缩放比换算，Web 已是逻辑像素不再换算', () {
+    expect(
+      CalmMetrics.logicalSizeOfDisplay(const Size(2880, 1800), 2, isWeb: false),
+      const Size(1440, 900),
+    );
+    // 高分屏笔记本与 iPad：浏览器给出的就是 CSS 像素，短边不能再减半。
+    expect(
+      CalmMetrics.logicalSizeOfDisplay(const Size(1440, 900), 2, isWeb: true),
+      const Size(1440, 900),
+    );
+    expect(
+      CalmMetrics.logicalSizeOfDisplay(
+        const Size(820, 1180),
+        2,
+        isWeb: true,
+      ).shortestSide,
+      greaterThanOrEqualTo(600),
+    );
+  });
+
   group('CalmUI typography scaling', () {
     test('CalmTheme.build applies layoutMode to TextTheme and Tooltip', () {
       final desktopTheme = CalmTheme.build(

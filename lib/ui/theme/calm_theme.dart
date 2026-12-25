@@ -747,13 +747,24 @@ class CalmMetrics {
     if (targetView == null) return null;
     final display = targetView.display;
     if (!display.size.isEmpty && display.devicePixelRatio > 0) {
-      return display.size / display.devicePixelRatio;
+      return logicalSizeOfDisplay(display.size, display.devicePixelRatio);
     }
     if (!targetView.physicalSize.isEmpty && targetView.devicePixelRatio > 0) {
       return targetView.physicalSize / targetView.devicePixelRatio;
     }
     return null;
   }
+
+  /// 把 `display.size` 换算成逻辑尺寸。
+  ///
+  /// 原生端给的是物理像素；Flutter Web 直接取浏览器的 `screen.width/height`，
+  /// 已经是逻辑像素，再除一次会把高分屏电脑和平板误判成手机。
+  @visibleForTesting
+  static Size logicalSizeOfDisplay(
+    Size size,
+    double devicePixelRatio, {
+    bool isWeb = kIsWeb,
+  }) => isWeb ? size : size / devicePixelRatio;
 
   static CalmLayoutMode _modeFromDisplaySize(Size? displaySize) {
     if (displaySize == null) {
