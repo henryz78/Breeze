@@ -24,7 +24,12 @@ pub async fn follow_setting(state: AppState) {
 
 fn apply(db: &Db) {
     match load_global_setting(db) {
-        Ok(setting) => rquickjs_playground::configure_log_http_endpoint(log_address(&setting)),
+        Ok(setting) => {
+            let address = log_address(&setting);
+            // 与 App 一致：平时错误里只有原因，转发日志时才带插件调用信息与堆栈。
+            rquickjs_playground::configure_js_error_stack(address.is_some());
+            rquickjs_playground::configure_log_http_endpoint(address);
+        }
         Err(error) => tracing::warn!("failed to read the log address: {error:#}"),
     }
 }
