@@ -141,7 +141,9 @@ class _GlobalSettingPageState extends ConsumerState<GlobalSettingPage> {
             settingCategoryTile(
               icon: Icons.settings_outlined,
               title: t.settings.appBehavior,
-              subtitle: '${t.settings.splashPage} · ${t.settings.appLock}',
+              subtitle: isWeb
+                  ? t.settings.splashPage
+                  : '${t.settings.splashPage} · ${t.settings.appLock}',
               onTap: () => _openSubPage(const AppBehaviorSettingRoute()),
             ),
             settingCategoryTile(
@@ -211,7 +213,9 @@ class _GlobalSettingPageState extends ConsumerState<GlobalSettingPage> {
             settingCategoryTile(
               icon: Icons.bug_report_outlined,
               title: t.settings.debug,
-              subtitle: '${t.settings.logAddress} · ${t.settings.memoryDebug}',
+              subtitle: isWeb
+                  ? t.settings.logAddress
+                  : '${t.settings.logAddress} · ${t.settings.memoryDebug}',
               onTap: () => _openSubPage(const DebugSettingRoute()),
             ),
           ]),
