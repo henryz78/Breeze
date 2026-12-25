@@ -9,12 +9,12 @@
 /// 服务端未配置时所有方法退化为纯本地行为，保证不配置服务器时与 Phase 1
 /// 完全一致。
 ///
-/// 完整 C/S 模式（Web，或原生切到 [AppClientMode.server]）下没有第二选择：
-/// [mode] 恒为 [DownloadTargetMode.server]，地址取设备本地的运行模式配置，
+/// 原生切到 [AppClientMode.server] 后没有第二选择：[mode] 恒为
+/// [DownloadTargetMode.server]，地址取设备本地的运行模式配置，
 /// 与设置里那份「下载目标」不冲突（UI 会同步隐藏该选项）。
 ///
-/// 注：因精力问题，服务端（`breeze-server`）与 Web / C/S 模式目前暂停推进，
-/// 远端下载相关分支暂作保留。
+/// Web 的「本地库」就是服务端那份库，下载任务表由服务端执行，因此只有
+/// 本地后端：再叠加一份远端视图会让每个任务出现两次。
 library;
 
 import 'dart:async';
@@ -90,10 +90,14 @@ class DownloadServiceManager {
 
   /// 当前生效的下载目标。
   ///
-  /// 完整 C/S 模式下恒为 [DownloadTargetMode.server]。
-  DownloadTargetMode get mode => AppClientModeStore.isServerMode
-      ? DownloadTargetMode.server
-      : _setting.downloadTargetMode;
+  /// Web 恒为 [DownloadTargetMode.local]，原生 C/S 模式恒为
+  /// [DownloadTargetMode.server]，见本文件开头的说明。
+  DownloadTargetMode get mode {
+    if (isWeb) return DownloadTargetMode.local;
+    return AppClientModeStore.isServerMode
+        ? DownloadTargetMode.server
+        : _setting.downloadTargetMode;
+  }
 
   /// 是否配置了服务端地址。
   bool get hasServer => serverUrl.isNotEmpty;
@@ -105,8 +109,9 @@ class DownloadServiceManager {
     return normalizeServerUrl(_setting.serverUrl);
   }
 
-  /// 服务端后端；未配置地址时返回 null。
+  /// 服务端后端；未配置地址时返回 null，Web 恒为 null。
   RemoteDownloadBackend? get remote {
+    if (isWeb) return null;
     final url = serverUrl;
     if (url.isEmpty) {
       _disposeRemote();

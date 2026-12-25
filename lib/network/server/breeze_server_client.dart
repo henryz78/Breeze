@@ -12,6 +12,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:zephyr/network/server/breeze_server_plugins.dart';
+import 'package:zephyr/network/server/server_auth.dart';
 import 'package:zephyr/network/server/server_endpoint.dart';
 
 export 'package:zephyr/network/server/breeze_server_plugins.dart'
@@ -714,12 +715,23 @@ class BreezeServerClient {
     http.Client? httpClient,
     bool? ownsHttpClient,
     this.requestTimeout = const Duration(seconds: 20),
-  }) : _http = httpClient ?? http.Client(),
+    this.databaseTimeout = const Duration(seconds: 60),
+    this.pluginTimeout = const Duration(minutes: 3),
+  }) : _http = ServerAuthHttpClient(
+         httpClient ?? http.Client(),
+         baseUrl: baseUrl,
+       ),
        _ownsClient = ownsHttpClient ?? httpClient == null;
 
   /// 用户配置的服务器地址（已规范化）。
   final String baseUrl;
   final Duration requestTimeout;
+
+  /// 数据库 RPC 的超时；大批量读写（书架同步、导入）比普通请求慢。
+  final Duration databaseTimeout;
+
+  /// 插件调用的兜底超时。插件自己会控制请求超时，这里只防连接假死。
+  final Duration pluginTimeout;
 
   final http.Client _http;
   final bool _ownsClient;
@@ -736,6 +748,46 @@ class BreezeServerClient {
   Future<BreezeServerHealth> health() async {
     final json = await _getJson('$breezeServerApiPrefix/health');
     return BreezeServerHealth.fromJson(json);
+  }
+
+  // ---------------- 登录 ----------------
+
+  /// `GET /api/v1/auth/status`
+  Future<ServerAuthStatus> authStatus() async => ServerAuthStatus.fromJson(
+    await _getJson('$breezeServerApiPrefix/auth/status'),
+  );
+
+  /// `POST /api/v1/auth/setup`：首次设置密码，成功后即为已登录。
+  Future<void> setupPassword(String password) =>
+      _authenticate('setup', <String, dynamic>{'password': password});
+
+  /// `POST /api/v1/auth/login`
+  Future<void> login(String password) =>
+      _authenticate('login', <String, dynamic>{'password': password});
+
+  /// `POST /api/v1/auth/password`：修改密码，其他设备上的会话随之失效。
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) => _authenticate('password', <String, dynamic>{
+    'currentPassword': currentPassword,
+    'newPassword': newPassword,
+  });
+
+  /// `POST /api/v1/auth/logout`
+  Future<void> logout() async {
+    await _postJson(
+      '$breezeServerApiPrefix/auth/logout',
+      const <String, dynamic>{},
+    );
+    await ServerAuthTokens.save(baseUrl, null);
+  }
+
+  Future<void> _authenticate(String action, Map<String, dynamic> body) async {
+    final json = await _postJson('$breezeServerApiPrefix/auth/$action', body);
+    // 浏览器的响应里没有令牌，会话在 HttpOnly Cookie 里。
+    final token = _string(json['token']);
+    if (token.isNotEmpty) await ServerAuthTokens.save(baseUrl, token);
   }
 
   // ---------------- 运行时网络配置 ----------------
@@ -820,6 +872,15 @@ class BreezeServerClient {
       if (error.isNotFound) return null;
       rethrow;
     }
+  }
+
+  /// `POST /api/v1/downloads/queue/cancel`：按任务表 id 取消，返回取消的数量。
+  Future<int> cancelDownloadQueue(List<int> ids) async {
+    final json = await _postJson(
+      '$breezeServerApiPrefix/downloads/queue/cancel',
+      <String, dynamic>{'ids': ids},
+    );
+    return _int(json['cancelled']);
   }
 
   /// `DELETE /api/v1/downloads/comics/{source}/{comicId}`
@@ -1305,8 +1366,8 @@ class BreezeServerClient {
         if (runtimeName != null && runtimeName.trim().isNotEmpty)
           'runtimeName': runtimeName.trim(),
       });
-    final response = await _http.send(request).timeout(requestTimeout);
-    final body = await response.stream.toBytes().timeout(requestTimeout);
+    final response = await _http.send(request).timeout(pluginTimeout);
+    final body = await response.stream.toBytes().timeout(pluginTimeout);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw BreezeServerException(
         _describeFailure(response.statusCode, body),
@@ -1328,30 +1389,69 @@ class BreezeServerClient {
     return ServerPluginCallResult(source: uuid, bytes: body);
   }
 
-  /// 组装 `GET /api/v1/plugins/{uuid}/image?url=&deobfuscate=&timeoutMs=`。
+  /// 组装 `GET /api/v1/plugins/{uuid}/image`，参数与 `getCachePicture` 对应。
   ///
-  /// 返回空串表示 [baseUrl] 不可用。
-  String buildPluginImageProxyUrl({
+  /// 服务端按「已下载 → 缓存 → 在线拉取」取图，同一张图的地址因此要保持稳定，
+  /// 浏览器才能命中自己的 HTTP 缓存。返回空串表示 [baseUrl] 不可用。
+  String buildPluginImageUrl({
     required String uuid,
-    required String url,
-    bool? deobfuscate,
-    int? timeoutMs,
-    String? runtimeName,
+    String url = '',
+    String path = '',
+    String comicId = '',
+    String chapterId = '',
+    String storageChapterId = '',
+    String pictureType = 'page',
+    Map<String, dynamic> extern = const <String, dynamic>{},
+    bool usePlugin = true,
   }) {
-    final trimmed = url.trim();
-    if (trimmed.isEmpty) return '';
+    final params = <String, String?>{
+      'url': url.trim(),
+      'path': path.trim(),
+      'comicId': comicId.trim(),
+      'chapterId': chapterId.trim(),
+      'storageChapterId': storageChapterId.trim(),
+      'pictureType': pictureType,
+      if (extern.isNotEmpty) 'extern': jsonEncode(extern),
+      if (!usePlugin) 'usePlugin': 'false',
+    }..removeWhere((_, value) => value == null || value.isEmpty);
     final uri = buildServerApiUri(
       baseUrl,
       '$breezeServerApiPrefix/plugins/${_seg(uuid)}/image',
-      <String, String?>{
-        'url': trimmed,
-        if (deobfuscate != null) 'deobfuscate': '$deobfuscate',
-        if (timeoutMs != null && timeoutMs > 0) 'timeoutMs': '$timeoutMs',
-        if (runtimeName != null && runtimeName.trim().isNotEmpty)
-          'runtimeName': runtimeName.trim(),
-      },
+      params,
     );
     return uri?.toString() ?? '';
+  }
+
+  /// `POST /api/v1/plugins/{uuid}/image/sizes`：已在服务端的图片的 `(宽, 高)`。
+  ///
+  /// 与 [items] 同序；服务端没有的为 null，不会触发拉取。
+  Future<List<({int width, int height})?>> fetchImageSizes({
+    required String uuid,
+    required List<
+      ({String path, String comicId, String chapterId, String storageChapterId})
+    >
+    items,
+  }) async {
+    final json = await _postJson(
+      '$breezeServerApiPrefix/plugins/${_seg(uuid)}/image/sizes',
+      <String, dynamic>{
+        'items': <Map<String, String>>[
+          for (final item in items)
+            <String, String>{
+              'path': item.path,
+              'comicId': item.comicId,
+              'chapterId': item.chapterId,
+              'storageChapterId': item.storageChapterId,
+            },
+        ],
+      },
+    );
+    return <({int width, int height})?>[
+      for (final size in (json['sizes'] as List?) ?? const <dynamic>[])
+        size is List && size.length == 2
+            ? (width: _int(size[0]), height: _int(size[1]))
+            : null,
+    ];
   }
 
   /// 组装 `GET /api/v1/downloads/comics/{source}/{comicId}/export`。
@@ -1377,6 +1477,36 @@ class BreezeServerClient {
       },
     );
     return uri?.toString() ?? '';
+  }
+
+  // ---------------- 数据库 RPC ----------------
+
+  /// `POST /api/v1/db/{name}`：执行一个 `breeze_core::db::repos` 函数。
+  ///
+  /// 返回响应原文；函数返回空值（204）时为 null。
+  Future<String?> callDatabase(
+    String name,
+    int handle,
+    Map<String, Object?> args,
+  ) async {
+    final response = await _http
+        .post(
+          _requireUri('$breezeServerApiPrefix/db/$name'),
+          headers: const <String, String>{
+            'content-type': 'application/json; charset=utf-8',
+          },
+          body: jsonEncode(<String, Object?>{'handle': handle, 'args': args}),
+        )
+        .timeout(databaseTimeout);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw BreezeServerException(
+        _describeFailure(response.statusCode, response.bodyBytes),
+        statusCode: response.statusCode,
+        reason: _errorReason(response.bodyBytes),
+      );
+    }
+    if (response.statusCode == 204) return null;
+    return utf8.decode(response.bodyBytes);
   }
 
   // ---------------- 云同步 ----------------

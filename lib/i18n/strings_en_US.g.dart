@@ -79,6 +79,7 @@ class TranslationsEnUs extends Translations with BaseTranslations<AppLocale, Tra
 	@override late final _Translations$web$en_US web = _Translations$web$en_US._(_root);
 	@override late final _Translations$update$en_US update = _Translations$update$en_US._(_root);
 	@override late final _Translations$dialog$en_US dialog = _Translations$dialog$en_US._(_root);
+	@override late final _Translations$serverAuth$en_US serverAuth = _Translations$serverAuth$en_US._(_root);
 }
 
 // Path: database
@@ -2036,6 +2037,42 @@ class _Translations$dialog$en_US extends Translations$dialog$zh_CN {
 	@override String get rememberChoice => 'Remember my choice';
 }
 
+// Path: serverAuth
+class _Translations$serverAuth$en_US extends Translations$serverAuth$zh_CN {
+	_Translations$serverAuth$en_US._(TranslationsEnUs root) : this._root = root, super.internal(root);
+
+	final TranslationsEnUs _root; // ignore: unused_field
+
+	// Translations
+	@override String get loginTitle => 'Sign in to Breeze';
+	@override String get loginSubtitle => 'Enter your password to continue';
+	@override String get setupTitle => 'Set a password';
+	@override String get setupSubtitle => 'This is the first launch. Set a password now; every device will need it to open Breeze.';
+	@override String get password => 'Password';
+	@override String get newPassword => 'New password';
+	@override String get currentPassword => 'Current password';
+	@override String get confirmPassword => 'Repeat the password';
+	@override String get loginAction => 'Sign in';
+	@override String get setupAction => 'Set password and continue';
+	@override String get wrongPassword => 'Wrong password';
+	@override String get tooManyAttempts => 'Too many attempts. Try again in a minute.';
+	@override String passwordTooShort({required Object min}) => 'Use at least ${min} characters';
+	@override String get passwordMismatch => 'The passwords do not match';
+	@override String get alreadyConfigured => 'A password has already been set. Sign in with it.';
+	@override String failed({required Object error}) => 'Sign-in failed: ${error}';
+	@override String get accountTitle => 'Account';
+	@override String get changePassword => 'Change password';
+	@override String get changePasswordSubtitle => 'Other devices will need to sign in again';
+	@override String get passwordChanged => 'Password changed';
+	@override String get managedHint => 'The password comes from the server\'s BREEZE_PASSWORD environment variable. Change it in your deployment.';
+	@override String get disabledHint => 'Password sign-in is turned off on this server. Anyone who can reach this address can use it.';
+	@override String get logout => 'Sign out';
+	@override String get logoutConfirm => 'This device will need the password again.';
+	@override String get unreachableTitle => 'Can\'t reach the server';
+	@override String get unreachableSubtitle => 'Make sure breeze-server is running, then try again.';
+	@override String get expired => 'Your session has expired. Sign in again.';
+}
+
 /// The flat map containing all translations for locale <en-US>.
 /// Only for edge cases! For simple maps, use the map function of this library.
 ///
@@ -3655,6 +3692,33 @@ extension on TranslationsEnUs {
 			'update.unknownArch' => 'Unknown',
 			'dialog.hideOrClose' => 'Hide to tray or close app',
 			'dialog.rememberChoice' => 'Remember my choice',
+			'serverAuth.loginTitle' => 'Sign in to Breeze',
+			'serverAuth.loginSubtitle' => 'Enter your password to continue',
+			'serverAuth.setupTitle' => 'Set a password',
+			'serverAuth.setupSubtitle' => 'This is the first launch. Set a password now; every device will need it to open Breeze.',
+			'serverAuth.password' => 'Password',
+			'serverAuth.newPassword' => 'New password',
+			'serverAuth.currentPassword' => 'Current password',
+			'serverAuth.confirmPassword' => 'Repeat the password',
+			'serverAuth.loginAction' => 'Sign in',
+			'serverAuth.setupAction' => 'Set password and continue',
+			'serverAuth.wrongPassword' => 'Wrong password',
+			'serverAuth.tooManyAttempts' => 'Too many attempts. Try again in a minute.',
+			'serverAuth.passwordTooShort' => ({required Object min}) => 'Use at least ${min} characters',
+			'serverAuth.passwordMismatch' => 'The passwords do not match',
+			'serverAuth.alreadyConfigured' => 'A password has already been set. Sign in with it.',
+			'serverAuth.failed' => ({required Object error}) => 'Sign-in failed: ${error}',
+			'serverAuth.accountTitle' => 'Account',
+			'serverAuth.changePassword' => 'Change password',
+			'serverAuth.changePasswordSubtitle' => 'Other devices will need to sign in again',
+			'serverAuth.passwordChanged' => 'Password changed',
+			'serverAuth.managedHint' => 'The password comes from the server\'s BREEZE_PASSWORD environment variable. Change it in your deployment.',
+			'serverAuth.disabledHint' => 'Password sign-in is turned off on this server. Anyone who can reach this address can use it.',
+			'serverAuth.logout' => 'Sign out',
+			'serverAuth.logoutConfirm' => 'This device will need the password again.',
+			'serverAuth.unreachableTitle' => 'Can\'t reach the server',
+			'serverAuth.unreachableSubtitle' => 'Make sure breeze-server is running, then try again.',
+			'serverAuth.expired' => 'Your session has expired. Sign in again.',
 			_ => null,
 		};
 	}

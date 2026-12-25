@@ -1682,5 +1682,34 @@
   "dialog": {
     "hideOrClose": "Hide to tray or close app",
     "rememberChoice": "Remember my choice"
+  },
+  "serverAuth": {
+    "loginTitle": "Sign in to Breeze",
+    "loginSubtitle": "Enter your password to continue",
+    "setupTitle": "Set a password",
+    "setupSubtitle": "This is the first launch. Set a password now; every device will need it to open Breeze.",
+    "password": "Password",
+    "newPassword": "New password",
+    "currentPassword": "Current password",
+    "confirmPassword": "Repeat the password",
+    "loginAction": "Sign in",
+    "setupAction": "Set password and continue",
+    "wrongPassword": "Wrong password",
+    "tooManyAttempts": "Too many attempts. Try again in a minute.",
+    "passwordTooShort": "Use at least $min characters",
+    "passwordMismatch": "The passwords do not match",
+    "alreadyConfigured": "A password has already been set. Sign in with it.",
+    "failed": "Sign-in failed: $error",
+    "accountTitle": "Account",
+    "changePassword": "Change password",
+    "changePasswordSubtitle": "Other devices will need to sign in again",
+    "passwordChanged": "Password changed",
+    "managedHint": "The password comes from the server's BREEZE_PASSWORD environment variable. Change it in your deployment.",
+    "disabledHint": "Password sign-in is turned off on this server. Anyone who can reach this address can use it.",
+    "logout": "Sign out",
+    "logoutConfirm": "This device will need the password again.",
+    "unreachableTitle": "Can't reach the server",
+    "unreachableSubtitle": "Make sure breeze-server is running, then try again.",
+    "expired": "Your session has expired. Sign in again."
   }
 }

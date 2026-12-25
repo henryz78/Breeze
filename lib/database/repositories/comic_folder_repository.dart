@@ -1,7 +1,6 @@
 import 'package:zephyr/object_box/model.dart';
 
-export 'package:zephyr/database/repositories/comic_folder_repository_impl_io.dart'
-    if (dart.library.js_interop) 'package:zephyr/database/repositories/repository_impl_stub.dart';
+export 'package:zephyr/database/repositories/comic_folder_repository_impl_io.dart';
 
 /// 漫画文件夹仓库（收藏/历史/下载三套目录树共用一张表）。
 abstract interface class ComicFolderRepository {

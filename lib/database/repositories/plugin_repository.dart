@@ -1,7 +1,6 @@
 import 'package:zephyr/object_box/model.dart';
 
-export 'package:zephyr/database/repositories/plugin_repository_impl_io.dart'
-    if (dart.library.js_interop) 'package:zephyr/database/repositories/repository_impl_stub.dart';
+export 'package:zephyr/database/repositories/plugin_repository_impl_io.dart';
 
 /// 插件元数据与配置仓库。
 abstract interface class PluginRepository {

@@ -1683,5 +1683,34 @@
   "dialog": {
     "hideOrClose": "隐藏到托盘或关闭程序",
     "rememberChoice": "记住我的选择"
+  },
+  "serverAuth": {
+    "loginTitle": "登录 Breeze",
+    "loginSubtitle": "输入密码以继续使用",
+    "setupTitle": "设置访问密码",
+    "setupSubtitle": "首次使用，请先设置一个密码。之后在任何设备上打开都需要输入它。",
+    "password": "密码",
+    "newPassword": "新密码",
+    "currentPassword": "当前密码",
+    "confirmPassword": "再输入一次密码",
+    "loginAction": "登录",
+    "setupAction": "设置密码并进入",
+    "wrongPassword": "密码不正确",
+    "tooManyAttempts": "尝试次数过多，请过一分钟再试",
+    "passwordTooShort": "密码至少需要 $min 位",
+    "passwordMismatch": "两次输入的密码不一致",
+    "alreadyConfigured": "密码已经设置过，请直接登录",
+    "failed": "登录失败：$error",
+    "accountTitle": "账号与登录",
+    "changePassword": "修改密码",
+    "changePasswordSubtitle": "修改后，其他设备需要重新登录",
+    "passwordChanged": "密码已修改",
+    "managedHint": "密码由服务器的 BREEZE_PASSWORD 环境变量指定，请在部署配置中修改。",
+    "disabledHint": "服务器没有启用密码登录，任何能访问这个地址的人都可以使用。",
+    "logout": "退出登录",
+    "logoutConfirm": "退出后，这台设备需要重新输入密码才能使用。",
+    "unreachableTitle": "连接不上服务器",
+    "unreachableSubtitle": "请确认 breeze-server 正在运行，然后重试。",
+    "expired": "登录已失效，请重新登录"
   }
 }

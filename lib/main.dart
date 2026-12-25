@@ -17,7 +17,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:logger/logger.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:worker_manager/worker_manager.dart';
 import 'package:zephyr/config/global/global.dart';
@@ -59,10 +58,14 @@ import 'package:zephyr/util/ohos/platform_plugins.dart';
 import 'package:zephyr/util/font/font_profile.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/util/storage/manage_cache.dart';
+import 'package:zephyr/network/server/server_auth.dart';
+import 'package:zephyr/util/platform/page_reload.dart';
 import 'package:zephyr/util/rust/rust_loader.dart';
+import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/widgets/comic_cover_transition.dart'
     show ComicCoverFlightObserver;
 import 'package:zephyr/widgets/database_incompatible_app.dart';
+import 'package:zephyr/widgets/server_login.dart';
 import 'package:zephyr/widgets/server_setup_app.dart';
 import 'package:zephyr/widgets/startup_failure_app.dart';
 import 'package:zephyr/widgets/desktop/custom_title_bar.dart';
@@ -389,10 +392,7 @@ Future<void> _runNativeClient(List<String> args) async {
   }
 }
 
-/// 解析原生启动模式，并在完整 C/S 模式下先确认服务端可用。
-///
-/// 注：因精力问题，Web 瘦客户端与服务端（`breeze-server`）C/S 模式目前暂停推进，
-/// 现有代码暂作保留。
+/// 解析原生启动模式，并在完整 C/S 模式下先确认服务端可用且已登录。
 ///
 /// 返回 false 表示已经展示了 [ServerSetupApp]（地址无效或服务端离线），
 /// 调用方应直接结束本次启动；页内既可以改地址重连，也可以切回纯本地模式。
@@ -418,6 +418,25 @@ Future<bool> _prepareNativeClientMode(List<String> args) async {
       '运行模式：完整 C/S，已连接 ${resolution.baseUrl} '
       '(v${resolution.health.version})',
     );
+
+    final client = BreezeServerClient(baseUrl: resolution.baseUrl);
+    final status = await client.authStatus();
+    if (status.needsLogin) {
+      _startupStage = '等待登录';
+      runApp(
+        ServerLoginApp(
+          client: client,
+          status: status,
+          onAuthenticated: () async {
+            client.close();
+            await _runNativeClient(args);
+          },
+        ),
+      );
+      return false;
+    }
+    client.close();
+    _watchServerAuth();
     return true;
   } on RemoteServerUnavailable catch (error) {
     _startupStage = '等待服务器设置';
@@ -442,54 +461,99 @@ Future<bool> _prepareNativeClientMode(List<String> args) async {
   }
 }
 
-/// Web 瘦客户端启动入口。
+/// Web 启动入口。
 ///
-/// 注：因精力问题，Web 瘦客户端与服务端（`breeze-server`）C/S 模式目前暂停推进，
-/// 现有代码暂作保留。
-///
-/// 浏览器里 `initRustLib()` 是空实现（`rust_loader_web.dart`），这里调用只是
-/// 让启动顺序与原生保持一致；真正的初始化只有 SharedPreferences 与语言，
-/// 之后由 [_startWebClient] 负责连 `breeze-server`。
+/// 本机只存 SharedPreferences 与登录 Cookie，其余由 [_startWebClient] 从
+/// `breeze-server` 读取。
 Future<void> _runWebClient() async {
-  _startupStage = '初始化 Rust';
+  _startupStage = '初始化 Rust 替身';
   await initRustLib();
 
-  // 引导页要渲染 `t.*` 文案，语言必须在展示任何界面之前定下来。
+  // 登录页要渲染 `t.*` 文案，语言必须在展示任何界面之前定下来。
   _startupStage = '初始化国际化';
-  LocaleSettings.setLocale(AppLocale.enUs);
+  final systemInfo = await SystemLocaleService.getInfo();
+  await LocaleSettings.setLocale(
+    I18nHelper.toAppLocale(systemInfo.locale) ?? AppLocale.enUs,
+  );
 
-  // Web 端唯一的本地存储是 SharedPreferences：服务器地址、本机偏好、设备 ID
-  // 都在这里，先实例化一次，避免各调用点重复初始化。
   _startupStage = '初始化本地偏好';
-  await SharedPreferences.getInstance();
+  await AppClientModeStore.load();
 
-  // Web 恒为服务端模式，这里读一次让缓存（含服务器地址）立即就绪。
-  _startupStage = '读取运行模式';
-  final boot = await resolveAppClientBoot();
-  logger.i('运行模式：${boot.mode.name}（Web） serveUrl=${boot.serverUrl}');
-
+  _watchServerAuth();
   await _startWebClient();
 }
 
-/// 连接 `breeze-server` 并进入正常应用。
-///
-/// 地址缺失或连不上时展示 [ServerSetupApp]，用户填好并探活成功后重新执行本函数。
+bool _serverLoginShown = false;
+
+/// 登录在使用途中失效时回到登录页。
+void _watchServerAuth() {
+  ServerAuthEvents.expired.listen((baseUrl) {
+    // 只处理数据都在服务端的情形；本地模式下连服务端下载由设置页提示登录。
+    if (!AppClientModeStore.isServerMode || _serverLoginShown) return;
+    _serverLoginShown = true;
+    if (kIsWeb) {
+      reloadPage();
+      return;
+    }
+    unawaited(_showNativeLogin());
+  });
+}
+
+Future<void> _showNativeLogin() async {
+  final client = BreezeServerClient(baseUrl: AppClientModeStore.serverUrl);
+  try {
+    final status = await client.authStatus();
+    runApp(
+      ServerLoginApp(
+        client: client,
+        status: status,
+        onAuthenticated: () async {
+          _serverLoginShown = false;
+          client.close();
+          runApp(const ProviderScope(child: MyApp()));
+        },
+      ),
+    );
+  } catch (error, stack) {
+    _serverLoginShown = false;
+    logger.e('读取登录状态失败', error: error, stackTrace: stack);
+  }
+}
+
+/// 连接 `breeze-server`、确认已登录，然后进入应用。
 Future<void> _startWebClient() async {
   _startupStage = '连接 breeze-server';
+  final client = BreezeServerClient(baseUrl: sameOriginServerUrl());
   try {
+    final ServerAuthStatus status;
+    try {
+      status = await client.authStatus();
+    } catch (error) {
+      runApp(
+        ServerSetupApp(
+          initialUrl: client.baseUrl,
+          initialError: '$error',
+          canEditUrl: false,
+          onConnected: _startWebClient,
+        ),
+      );
+      return;
+    }
+    if (status.needsLogin) {
+      runApp(
+        ServerLoginApp(
+          client: client,
+          status: status,
+          onAuthenticated: _startWebClient,
+        ),
+      );
+      return;
+    }
+
     await _initWebServices();
 
     _startupStage = '构建界面';
     runApp(const ProviderScope(child: MyApp()));
-  } on RemoteServerUnavailable catch (error) {
-    _startupStage = '等待服务器设置';
-    runApp(
-      ServerSetupApp(
-        initialUrl: error.baseUrl,
-        initialError: error.message,
-        onConnected: _startWebClient,
-      ),
-    );
   } catch (e, stack) {
     logger.e('Web 启动失败 at $_startupStage', error: e, stackTrace: stack);
     _showStartupFailure(e, stack);
@@ -498,22 +562,26 @@ Future<void> _startWebClient() async {
 
 /// Web 可用的初始化子集。
 ///
-/// 与 [_initServices] 的差异都是「浏览器没有对应能力」的部分：不初始化 FRB
-/// 动态库、不开 worker isolate、不读本地字体文件、不清理本地缓存、不应用
-/// Rust 侧的代理 / DoH / 日志转发设置。数据读写经 `RemoteDatabase` 走 HTTP，
-/// 实时变更来自 `RemoteDatabase.connect` 启动的 `/api/v1/ws` 订阅。
+/// 与 [_initServices] 的差异都是「浏览器没有对应能力」的部分：不开 worker
+/// isolate、不读本地字体文件、不清理本地缓存；代理 / DoH 等网络设置由服务端应用。
 Future<void> _initWebServices() async {
-  // 本机偏好（书架列数、条漫滑动限速、RealSR、窗口、字体、同步块元数据）
-  // 统一存一个 JSON 键，首次启动时把历史散落键一次性迁移进来。
+  _startupStage = '同步设备 ID';
+  await ensureSyncDeviceId();
+
   _startupStage = '初始化本机偏好';
   await LocalPreferenceStore.ensureLoaded();
 
-  _startupStage = '打开远端数据库';
-  // path / legacyObjectBoxDir 在 Web 实现里被忽略（见 database_opener_web.dart）。
+  PaintingBinding.instance.imageCache
+    ..maximumSizeBytes = 200 * 1024 * 1024
+    ..maximumSize = 50;
+
+  _startupStage = '打开数据库';
   database = await Database.open(path: '', legacyObjectBoxDir: '');
+  if (await database.userSettings.get() == null) {
+    await database.userSettings.put(UserSetting());
+  }
 
   _startupStage = '加载设置';
-  // getOrCreate 会从服务端拉取用户设置（含插件配置与阅读偏好）。
   final globalSettingStore = await GlobalSettingStore.ensureLoaded();
 
   _startupStage = '初始化应用语言';
@@ -523,6 +591,19 @@ Future<void> _initWebServices() async {
   } else {
     await globalSettingStore.setLocale(globalSettingStore.state.locale);
   }
+
+  _startupStage = '加载简繁词典';
+  try {
+    // 显示用的词典必须先就绪；搜索归一化用的在后台加载。
+    await prepareChineseConvert(globalSettingStore.state.chineseConvertMode);
+  } catch (error) {
+    logger.w('简繁词典加载失败，暂按原文显示', error: error);
+  }
+  unawaited(
+    prepareSearchNormalize().catchError(
+      (Object error) => logger.w('搜索词典加载失败', error: error),
+    ),
+  );
 
   _startupStage = '启动完成';
 }
@@ -1061,7 +1142,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
                   FontProfileController.instance.applyToTextTheme(base);
 
               return MaterialApp.router(
-                routerConfig: appRouter.config(
+                routerConfig: appRouter.appConfig(
                   // 深层跳转 / 跨层退栈时吊销封面返程飞行，避免飞回已失效的位置。
                   navigatorObservers: () => [
                     AutoRouteObserver(),

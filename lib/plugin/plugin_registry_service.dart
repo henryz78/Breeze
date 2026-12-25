@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/plugin/qjs_call_exception.dart';
+import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/bookshelf/service/comic_link_service.dart';
 import 'package:zephyr/plugin/local_comic_plugin.dart';
@@ -653,8 +654,16 @@ class PluginRegistryService {
   }
 
   Future<void> _deletePluginDownloadFolders(String uuid) async {
-    // 浏览器没有下载目录；服务端下载文件夹由 breeze-server 自己回收。
-    if (isWeb) return;
+    if (isWeb) {
+      // 文件在服务端：逐本走删除接口，连同下载记录一起清掉。
+      final client = ServerSession.instance.requireClient;
+      final prefix = '$uuid:';
+      for (final key in await database.downloads.listKeysBySource(uuid)) {
+        if (!key.startsWith(prefix)) continue;
+        await client.deleteDownloadedComic(uuid, key.substring(prefix.length));
+      }
+      return;
+    }
     final downloadRoot = await getDownloadPath();
     final root = p.join(downloadRoot, uuid);
     final directory = Directory(root);

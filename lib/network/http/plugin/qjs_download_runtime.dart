@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:zephyr/config/client_mode/app_client_mode.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/plugin/qjs_call_exception.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
@@ -259,7 +260,8 @@ Future<QjsCallResult> executeQjsCall({
 }
 
 bool _shouldUseQjsCallOnce(String pluginId) {
-  // return true;
+  // 调试脚本由服务端按 debugUrl 拉取并装载。
+  if (AppClientModeStore.isServerMode) return false;
   final normalized = normalizePluginId(pluginId);
   final state = PluginRegistryService.I.getByUuid(normalized);
   return state?.debug == true;

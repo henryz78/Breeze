@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as file_path;
 import 'package:zephyr/main.dart';
+import 'package:zephyr/network/http/picture/web_image_loader.dart';
 import 'package:zephyr/network/http/plugin/qjs_download_runtime.dart';
 import 'package:zephyr/network/http/plugin/qjs_image_runtime.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dart';
@@ -95,23 +96,6 @@ bool _parseIsJmResult(Object? decoded) {
   return decoded == true;
 }
 
-/// Web 图片地址：优先走 `breeze-server` 的插件图片代理，其次退回原始 URL。
-///
-/// 代理端点由服务端执行插件取图（带 Referer/UA 等插件内设置的请求头，并按需
-/// 做禁漫反混淆），浏览器只负责按 URL 渲染，不需要 `dart:io` 或本地字节日志。
-String _webPictureSource({required String from, required String url}) {
-  final trimmedUrl = url.trim();
-  final session = ServerSession.instance;
-  if (session.isConnected) {
-    final proxy = session.requireClient.buildPluginImageProxyUrl(
-      uuid: from,
-      url: trimmedUrl,
-    );
-    if (proxy.isNotEmpty) return proxy;
-  }
-  return trimmedUrl;
-}
-
 Future<String> getCachePicture({
   required String from,
   String url = '',
@@ -136,11 +120,23 @@ Future<String> getCachePicture({
     return '404';
   }
 
-  // Web：浏览器没有本地文件系统，也没有本地 QJS / FRB 解码能力。图片统一交给
-  // `breeze-server` 的插件图片代理端点（服务端执行插件、带请求头、按需反混淆），
-  // 这里只返回 HTTP URL，由 `NetworkImage` 直接渲染（见 `util/io/local_image.dart`）。
+  // Web：下载目录、缓存、插件取图与反混淆都在服务端，这里拿到的是图片地址。
   if (isWeb) {
-    return _webPictureSource(from: resolvedFrom, url: url);
+    final imageUrl = ServerSession.instance.requireClient.buildPluginImageUrl(
+      uuid: resolvedFrom,
+      url: url,
+      path: directPath,
+      comicId: cartoonId,
+      chapterId: chapterId,
+      storageChapterId: storageChapterId,
+      pictureType: pictureType.name,
+      extern: extern ?? const <String, dynamic>{},
+      usePlugin: usePlugin,
+    );
+    // 等图片真正取到再返回：加载中、失败与重试的表现才和原生一样，
+    // 预加载也才有效果。
+    await loadWebImage(imageUrl);
+    return imageUrl;
   }
 
   final assetStore = DownloadAssetStore(
@@ -315,6 +311,17 @@ Future<String> findCachedPicturePath({
   final directPath = path.trim();
   if (directPath.isEmpty) {
     return '';
+  }
+  if (isWeb) {
+    // 不带 url：服务端只查下载目录与缓存，没有时返回 404。
+    return ServerSession.instance.requireClient.buildPluginImageUrl(
+      uuid: resolvedFrom,
+      path: directPath,
+      comicId: cartoonId,
+      chapterId: chapterId,
+      storageChapterId: storageChapterId,
+      pictureType: pictureType.name,
+    );
   }
   final existing = await DownloadAssetStore(
     from: resolvedFrom,
@@ -586,6 +593,13 @@ Future<void> deleteComicDownloadDirectory(
   String comicId, {
   String? legacyStorageRoot,
 }) async {
+  if (isWeb) {
+    await ServerSession.instance.requireClient.deleteDownloadedComic(
+      normalizePluginId(from),
+      comicId.trim(),
+    );
+    return;
+  }
   final legacyRoot = legacyStorageRoot?.trim() ?? '';
   if (legacyRoot.isNotEmpty && file_path.isAbsolute(legacyRoot)) {
     try {

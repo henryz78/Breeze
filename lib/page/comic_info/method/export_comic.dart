@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:zephyr/config/client_mode/app_client_mode.dart';
 import 'package:zephyr/config/global/global.dart';
 import 'package:zephyr/network/http/picture/picture.dart';
+import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/service/download/remote_export.dart';
 import 'package:zephyr/service/download/download_service_manager.dart';
 import 'package:zephyr/object_box/model.dart';
@@ -18,6 +19,7 @@ import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
+import 'package:zephyr/util/platform/browser_download.dart';
 import 'package:zephyr/util/platform/platform_compat.dart';
 
 const Set<String> _kWindowsReservedNames = {
@@ -131,6 +133,22 @@ String _truncateToUtf16CodeUnits(
     }
   }
   return String.fromCharCodes(runes.take(low)) + suffix;
+}
+
+/// Web：由浏览器直接下载服务端打包的 ZIP。
+Future<void> exportComicInBrowser(String comicId, String from) async {
+  if (!await DownloadServiceManager.instance.isLocalComic(
+    from: from,
+    comicId: comicId,
+  )) {
+    throw StateError('没有下载记录: $from:$comicId');
+  }
+  downloadFromUrl(
+    ServerSession.instance.requireClient.buildExportUrl(
+      source: from,
+      comicId: comicId,
+    ),
+  );
 }
 
 Future<String> exportComic(

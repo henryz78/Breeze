@@ -22,7 +22,8 @@ bool _inWorkerTask = false;
 ///   在目标 isolate 内重建。
 /// - 已在池内时直接执行，不重复入池（池满时嵌套提交会死锁）。
 Future<R> runInWorker<R>(FutureOr<R> Function() task) {
-  if (_inWorkerTask) return Future<R>.sync(task);
+  // 浏览器没有 isolate，直接在事件循环里执行。
+  if (kIsWeb || _inWorkerTask) return Future<R>.sync(task);
   return workerManager.execute(() => _runWorkerTask<R>(task));
 }
 
@@ -50,7 +51,7 @@ Future<R> _runWorkerTask<R>(FutureOr<R> Function() task) {
 /// 同样的标记，因此任务内部嵌套的 [runInWorker] / [runInIsolate] 不会二次
 /// spawn。
 Future<R> runInIsolate<R, M>(ComputeCallback<M, R> callback, M message) {
-  if (_inWorkerTask) return Future<R>.sync(() => callback(message));
+  if (kIsWeb || _inWorkerTask) return Future<R>.sync(() => callback(message));
   if (kDebugMode) {
     return runInWorker<R>(() => callback(message));
   }

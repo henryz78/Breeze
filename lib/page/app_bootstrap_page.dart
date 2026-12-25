@@ -8,6 +8,7 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/router/router.gr.dart' as app_router;
 import 'package:zephyr/cubit/string_select.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/migration/compatible.dart';
 import 'package:zephyr/plugin/bridge/dart_tools_bridge.dart';
 import 'package:zephyr/plugin/local_comic_plugin.dart';
@@ -17,6 +18,7 @@ import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/service/lifecycle/foreground_task/foreground_task_service.dart';
 import 'package:zephyr/service/lifecycle/ohos_background_task_service.dart';
 import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 import 'package:zephyr/widgets/gesture_lock.dart';
 import 'package:zephyr/widgets/toast.dart';
 
@@ -129,7 +131,7 @@ class _AppBootstrapViewState extends ConsumerState<AppBootstrapView> {
           );
           showSuccessToast(t.gestureLock.passwordCleared);
           updateStatus(t.gestureLock.passwordCleared);
-          context.router.replace(const app_router.NavigationBar());
+          _enterApp();
           return;
         }
         updateStatus(t.appBootstrap.pinVerifyFailed);
@@ -142,6 +144,21 @@ class _AppBootstrapViewState extends ConsumerState<AppBootstrapView> {
       updateStatus(t.appBootstrap.enteringApp);
     }
 
-    context.router.replace(const app_router.NavigationBar());
+    _enterApp();
+  }
+
+  void _enterApp() {
+    final router = context.router;
+    final initialPage = isWeb
+        ? appRouter.webRouteInformation.takeInitialPage()
+        : null;
+    if (initialPage == null) {
+      router.replace(const app_router.NavigationBar());
+    } else {
+      router.replaceAll(<PageRouteInfo>[
+        const app_router.NavigationBar(),
+        initialPage,
+      ]);
+    }
   }
 }

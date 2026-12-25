@@ -118,7 +118,10 @@ class AppClientModeStore {
   static bool get isLocalMode => !isServerMode;
 
   /// 当前生效的服务器地址（已规范化；未配置时为空串）。
-  static String get serverUrl => normalizeServerUrl(_current.serverUrl);
+  ///
+  /// 网页由 `breeze-server` 自己提供，浏览器里恒为同源地址。
+  static String get serverUrl =>
+      isWeb ? sameOriginServerUrl() : normalizeServerUrl(_current.serverUrl);
 
   /// 从 `SharedPreferences` 读取配置并写入进程缓存。
   ///

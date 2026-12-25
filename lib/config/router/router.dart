@@ -2,6 +2,8 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/widgets.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/router/router.gr.dart';
+import 'package:zephyr/config/router/web_route_information_provider.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 /// 无动画路由过渡：直接返回页面本身，不消费动画值。
 Widget instantRouteTransition(
@@ -82,6 +84,23 @@ class AppRouter extends RootStackRouter {
 
   @override
   List<AutoRouteGuard> get guards => [];
+
+  /// 仅 Web 使用。
+  late final WebRouteInformationProvider webRouteInformation =
+      WebRouteInformationProvider(this);
+
+  RouterConfig<UrlState> appConfig({
+    required NavigatorObserversBuilder navigatorObservers,
+  }) {
+    final base = config(navigatorObservers: navigatorObservers);
+    if (!isWeb) return base;
+    return RouterConfig<UrlState>(
+      routerDelegate: base.routerDelegate,
+      routeInformationParser: base.routeInformationParser,
+      backButtonDispatcher: base.backButtonDispatcher,
+      routeInformationProvider: webRouteInformation,
+    );
+  }
 }
 
 void popToRoot(BuildContext context) {

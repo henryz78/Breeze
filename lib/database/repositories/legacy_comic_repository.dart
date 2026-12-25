@@ -1,7 +1,6 @@
 import 'package:zephyr/object_box/model.dart';
 
-export 'package:zephyr/database/repositories/legacy_comic_repository_impl_io.dart'
-    if (dart.library.js_interop) 'package:zephyr/database/repositories/repository_impl_stub.dart';
+export 'package:zephyr/database/repositories/legacy_comic_repository_impl_io.dart';
 
 /// 旧 Bika/Jm 表只用于 v1→v2 迁移和数据备份恢复，不再参与新业务。
 abstract interface class LegacyComicRepository {

@@ -1035,6 +1035,10 @@ class _ComicInfoState extends ConsumerState<_ComicInfo>
   Future<void> _handleExport() async {
     try {
       if (!mounted) return;
+      if (isWeb) {
+        await exportComicInBrowser(_comicId, widget.from);
+        return;
+      }
 
       final exportType = await _pickExportType();
       if (exportType == null) return;

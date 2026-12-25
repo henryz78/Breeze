@@ -1,5 +1,17 @@
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/src/rust/api/qjs.dart';
+import 'package:zephyr/util/text/opencc_loader.dart';
+
+/// 切到 [mode] 之前加载显示用的词典。下面的转换函数都是同步的，Web 端必须先等
+/// 词典就绪，否则会原样返回。
+Future<void> prepareChineseConvert(ChineseConvertMode mode) =>
+    loadOpenccDictionaries(<String>[
+      if (mode != ChineseConvertMode.off) mode.openccConfig,
+    ]);
+
+/// 加载 [t2s] 用到的词典。
+Future<void> prepareSearchNormalize() =>
+    loadOpenccDictionaries(const <String>['jp2t.json', 'tw2sp.json']);
 
 /// 用来简化调用，将繁体中文转换为简体中文/包括日本汉字
 String t2s(String text) {

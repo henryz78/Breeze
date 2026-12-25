@@ -6,6 +6,8 @@ import 'package:zephyr/database/repositories/download_task_repository.dart'
     as db_repo;
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/plugin/qjs_download_runtime.dart';
+import 'package:zephyr/network/server/breeze_server_ws.dart';
+import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_adapter.dart';
 import 'package:zephyr/service/download/comic_download_task.dart';
@@ -49,6 +51,7 @@ class DownloadProgress {
 ///
 /// 任务粒度为单章节：点 1 章建 1 个任务，多选 N 章建 N 个任务，队列串行执行。
 /// 在所有平台的主 Isolate 中运行，负责统一下载调度。
+/// Web 上任务表就在服务端，由服务端执行：这里只负责入队、取消与转发进度。
 /// Android 端配合前台服务使用；前台服务与「后台保活」共用，仅用于提权与通知展示。
 class DownloadQueueManager {
   static final DownloadQueueManager instance = DownloadQueueManager._();
@@ -198,6 +201,12 @@ class DownloadQueueManager {
   /// 3. 最后对正在下载中的任务发取消信号，由 worker 清理该章散图后结束。
   Future<int> _cancelTaskEntities(List<DownloadTask> targets) async {
     if (targets.isEmpty) return 0;
+    if (isWeb) {
+      return ServerSession.instance.requireClient.cancelDownloadQueue(<int>[
+        for (final task in targets)
+          if (!task.isCompleted) task.id,
+      ]);
+    }
 
     final queuedOrFailed = <DownloadTask>[];
     final downloading = <DownloadTask>[];
@@ -297,6 +306,10 @@ class DownloadQueueManager {
   }
 
   Future<void> _cancelTask(DownloadTask dbTask) async {
+    if (isWeb) {
+      await _cancelTaskEntities(<DownloadTask>[dbTask]);
+      return;
+    }
     final taskKey = downloadTaskKeyOf(dbTask);
     // 先排空在途写，再落取消态，防止旧 checkpoint 复活任务。
     await _taskRepository.flushTaskWrites(taskKey);
@@ -741,12 +754,18 @@ class DownloadQueueManager {
   ///
   /// 应用启动后、开始监听任务队列前调用一次，避免上次崩溃/杀进程后留下的
   /// `isDownloading == true` 任务永远无法被调度。
-  Future<void> resetStuckTasks() {
+  Future<void> resetStuckTasks() async {
+    // 服务端启动时自己恢复；这里重置会打断它正在下载的任务。
+    if (isWeb) return;
     return _taskRepository.resetInterruptedTasks();
   }
 
   Future<void> watchTasks({Duration startupResumeDelay = Duration.zero}) async {
     stopWatchingTasks();
+    if (isWeb) {
+      _watchServerQueue();
+      return;
+    }
 
     final startupTasks = (await database.downloadTasks.listIncomplete())
         .where((task) => !task.isDownloading)
@@ -844,6 +863,57 @@ class DownloadQueueManager {
         !_processQueueRunning) {
       unawaited(_processQueue());
     }
+  }
+
+  /// Web：把服务端的单章进度转成与本机下载相同的进度流、提示与失败重试。
+  void _watchServerQueue() {
+    _watchSubscription = ServerSession.instance.ws?.events
+        .where((event) => event.kind == BreezeServerEventKinds.downloadChapter)
+        .listen((event) {
+          final data = event.dataMap;
+          if (data == null) return;
+          final name = data['name']?.toString() ?? '';
+          final state = data['state']?.toString() ?? '';
+          final isCompleted = state == 'completed';
+          final isFailed = state == 'failed';
+          _isProcessing = !isCompleted && !isFailed;
+          _progressController.add(
+            DownloadProgress(
+              comicName: name,
+              message: data['message']?.toString() ?? '',
+              isCompleted: isCompleted,
+              isFailed: isFailed,
+              percent: (data['percent'] as num?)?.toInt(),
+            ),
+          );
+          if (isCompleted) {
+            showSuccessToast(t.download.toastDownloadComplete(comicName: name));
+          } else if (isFailed) {
+            unawaited(
+              _reportServerFailure(
+                taskId: (data['taskId'] as num?)?.toInt() ?? 0,
+                name: name,
+                error: data['error']?.toString() ?? '',
+              ),
+            );
+          }
+        });
+  }
+
+  Future<void> _reportServerFailure({
+    required int taskId,
+    required String name,
+    required String error,
+  }) async {
+    final task = await database.downloadTasks.getById(taskId);
+    if (task == null) return;
+    if (await _showFailureRetryDialog(task: task, error: error)) return;
+    showErrorToast(
+      t.download.toastDownloadFailed(
+        comicName: name,
+        error: normalizeSearchErrorMessage(error),
+      ),
+    );
   }
 
   void stopWatchingTasks() {

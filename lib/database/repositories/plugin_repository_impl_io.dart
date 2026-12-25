@@ -5,12 +5,11 @@ library;
 
 import 'dart:convert';
 
-import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:zephyr/database/db.dart';
 import 'package:zephyr/database/repo_json.dart';
 import 'package:zephyr/database/repositories/plugin_repository.dart';
+import 'package:zephyr/database/rust_database.dart' as rust;
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/src/rust/api/database.dart' as rust;
 
 class SqlitePluginRepository implements PluginRepository {
   final BreezeDatabase db;
@@ -144,7 +143,7 @@ class SqlitePluginRepository implements PluginRepository {
     if (ids.isEmpty) return 0;
     return rust.dbPluginsRemoveInfosByIds(
       handle: db.activeHandle,
-      ids: Int64List.fromList(ids),
+      ids: rust.dbIds(ids),
     );
   }
 
@@ -198,7 +197,7 @@ class SqlitePluginRepository implements PluginRepository {
     if (ids.isEmpty) return 0;
     return rust.dbPluginsRemoveConfigByIds(
       handle: db.activeHandle,
-      ids: Int64List.fromList(ids),
+      ids: rust.dbIds(ids),
     );
   }
 

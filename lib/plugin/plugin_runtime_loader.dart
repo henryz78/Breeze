@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:zephyr/config/client_mode/app_client_mode.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/plugin/plugin_bytecode_cache.dart';
 import 'package:zephyr/plugin/plugin_runtime_bridge.dart';
@@ -19,6 +20,11 @@ Future<QjsBundleInstallResult> installPluginRuntimeBundle({
   required String revision,
   required Future<String> Function() loadSource,
 }) async {
+  // 服务端在调用时按 revision 自行装载脚本，客户端不需要把脚本拉下来。
+  if (AppClientModeStore.isServerMode) {
+    return const QjsBundleInstallResult(usedBytecode: false);
+  }
+
   final bytecode = await PluginBytecodeCache.instance.load(
     pluginId: pluginId,
     pluginDebug: pluginDebug,

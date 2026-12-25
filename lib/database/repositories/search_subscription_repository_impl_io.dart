@@ -8,8 +8,8 @@ import 'dart:convert';
 import 'package:zephyr/database/db.dart';
 import 'package:zephyr/database/repo_json.dart';
 import 'package:zephyr/database/repositories/search_subscription_repository.dart';
+import 'package:zephyr/database/rust_database.dart' as rust;
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/src/rust/api/database.dart' as rust;
 
 class SqliteSearchSubscriptionRepository
     implements SearchSubscriptionRepository {

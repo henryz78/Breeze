@@ -18,6 +18,8 @@ import 'package:zephyr/network/server/server_endpoint.dart';
 import 'package:zephyr/network/server/server_http_client.dart';
 import 'package:zephyr/util/platform/platform_compat.dart';
 
+export 'package:zephyr/network/server/server_endpoint.dart'
+    show sameOriginServerUrl;
 export 'package:zephyr/config/client_mode/app_client_mode.dart'
     show
         AppClientMode,
@@ -97,18 +99,6 @@ Future<AppClientBoot> resolveAppClientBoot() async {
     mode: setting.mode,
     serverUrl: setting.isServer ? setting.serverUrl : '',
   );
-}
-
-/// 当前页面的同源地址（`http://host:port`）。
-///
-/// 只有 http/https 页面才有同源地址：`Uri.origin` 对其他 scheme（例如本地
-/// 调试用的 `file://`）会抛 [StateError]，因此这里先判 scheme，拿不到就返回
-/// 空串，让调用方继续走「已保存地址 → 引导页」的降级路径。
-String sameOriginServerUrl() {
-  final base = Uri.base;
-  if (base.scheme != 'http' && base.scheme != 'https') return '';
-  if (base.host.isEmpty) return '';
-  return normalizeServerUrl(base.origin);
 }
 
 /// 按「已保存地址 → 同源地址」的顺序探活，返回第一个可用的地址。

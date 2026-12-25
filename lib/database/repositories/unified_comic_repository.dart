@@ -1,7 +1,6 @@
 import 'package:zephyr/object_box/model.dart';
 
-export 'package:zephyr/database/repositories/unified_comic_repository_impl_io.dart'
-    if (dart.library.js_interop) 'package:zephyr/database/repositories/repository_impl_stub.dart';
+export 'package:zephyr/database/repositories/unified_comic_repository_impl_io.dart';
 
 /// 统一收藏仓库（软删除即同步墓碑）。
 abstract interface class UnifiedComicFavoriteRepository {

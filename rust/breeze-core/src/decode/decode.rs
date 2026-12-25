@@ -126,6 +126,16 @@ fn save_image(data: &[u8], file_path: &str) -> Result<()> {
     Ok(())
 }
 
+/// 从文件头读出图片尺寸，不解码像素；不是可识别的图片时返回 `None`。
+pub fn image_dimensions(path: &std::path::Path) -> Option<(u32, u32)> {
+    image::ImageReader::open(path)
+        .ok()?
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{CroppedImage, ImageCropRegion, crop_image_by_regions};

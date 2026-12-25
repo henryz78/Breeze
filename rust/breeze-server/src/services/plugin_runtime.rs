@@ -127,11 +127,6 @@ impl PluginService {
         if info.is_deleted {
             bail!("plugin {uuid} is deleted");
         }
-        let (script, revision) = self.resolve_bundle(&info, uuid).await?;
-        if script.trim().is_empty() {
-            bail!("plugin {uuid} has no script");
-        }
-
         let slot = Arc::clone(
             self.runtimes
                 .lock()
@@ -139,6 +134,19 @@ impl PluginService {
                 .entry(runtime_name.to_string())
                 .or_default(),
         );
+        // 最常见的情形：脚本没变。只比对 revision，不必每次调用都读出整份脚本。
+        if !info.debug
+            && slot.read().await.as_ref().is_some_and(|state| {
+                state.revision == info.script_revision && state.init != InitState::Failed
+            })
+        {
+            return Ok(info.script_revision);
+        }
+
+        let (script, revision) = self.resolve_bundle(&info, uuid).await?;
+        if script.trim().is_empty() {
+            bail!("plugin {uuid} has no script");
+        }
         // 快路径：已有 runtime、revision 一致且 init 不需要重试。
         if slot
             .read()
@@ -272,6 +280,22 @@ impl PluginService {
         args: &Value,
         task_group: &str,
     ) -> Result<Vec<u8>> {
+        self.call_raw(uuid, runtime_name, fn_path, args, task_group)
+            .await
+            .with_context(|| format!("plugin {uuid} call {fn_path} failed"))
+    }
+
+    /// 与 [`Self::call`] 相同，但错误保持插件抛出的原文。
+    ///
+    /// 客户端要从原文里识别「需要登录」之类的结构化错误，不能加前缀。
+    pub async fn call_raw(
+        &self,
+        uuid: &str,
+        runtime_name: &str,
+        fn_path: &str,
+        args: &Value,
+        task_group: &str,
+    ) -> Result<Vec<u8>> {
         self.ensure_ready(uuid, runtime_name).await?;
         qjs::qjs_task_call(
             runtime_name.to_string(),
@@ -283,7 +307,6 @@ impl PluginService {
             args.to_string(),
         )
         .await
-        .with_context(|| format!("plugin {uuid} call {fn_path} failed"))
     }
 
     /// 调用插件函数并把返回值当 JSON 解析。

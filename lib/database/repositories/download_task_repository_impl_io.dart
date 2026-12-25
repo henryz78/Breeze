@@ -6,13 +6,12 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:zephyr/database/db.dart';
 import 'package:zephyr/database/repo_json.dart';
 import 'package:zephyr/database/repositories/download_task_repository.dart';
+import 'package:zephyr/database/rust_database.dart' as rust;
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/object_box/model_json_codec.dart';
-import 'package:zephyr/src/rust/api/database.dart' as rust;
 import 'package:zephyr/util/async/worker_pool.dart';
 
 /// 超过该长度的 DownloadTask JSON 数组交给常驻 worker 池解码，
@@ -106,7 +105,7 @@ class SqliteDownloadTaskRepository implements DownloadTaskRepository {
     if (ids.isEmpty) return 0;
     return rust.dbDownloadTasksRemoveByIds(
       handle: db.activeHandle,
-      ids: Int64List.fromList(ids),
+      ids: rust.dbIds(ids),
     );
   }
 

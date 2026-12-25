@@ -84,6 +84,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final Translations$web$zh_CN web = Translations$web$zh_CN.internal(_root);
 	late final Translations$update$zh_CN update = Translations$update$zh_CN.internal(_root);
 	late final Translations$dialog$zh_CN dialog = Translations$dialog$zh_CN.internal(_root);
+	late final Translations$serverAuth$zh_CN serverAuth = Translations$serverAuth$zh_CN.internal(_root);
 }
 
 // Path: database
@@ -5252,6 +5253,96 @@ class Translations$dialog$zh_CN {
 	String get rememberChoice => '记住我的选择';
 }
 
+// Path: serverAuth
+class Translations$serverAuth$zh_CN {
+	Translations$serverAuth$zh_CN.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// zh-CN: '登录 Breeze'
+	String get loginTitle => '登录 Breeze';
+
+	/// zh-CN: '输入密码以继续使用'
+	String get loginSubtitle => '输入密码以继续使用';
+
+	/// zh-CN: '设置访问密码'
+	String get setupTitle => '设置访问密码';
+
+	/// zh-CN: '首次使用，请先设置一个密码。之后在任何设备上打开都需要输入它。'
+	String get setupSubtitle => '首次使用，请先设置一个密码。之后在任何设备上打开都需要输入它。';
+
+	/// zh-CN: '密码'
+	String get password => '密码';
+
+	/// zh-CN: '新密码'
+	String get newPassword => '新密码';
+
+	/// zh-CN: '当前密码'
+	String get currentPassword => '当前密码';
+
+	/// zh-CN: '再输入一次密码'
+	String get confirmPassword => '再输入一次密码';
+
+	/// zh-CN: '登录'
+	String get loginAction => '登录';
+
+	/// zh-CN: '设置密码并进入'
+	String get setupAction => '设置密码并进入';
+
+	/// zh-CN: '密码不正确'
+	String get wrongPassword => '密码不正确';
+
+	/// zh-CN: '尝试次数过多，请过一分钟再试'
+	String get tooManyAttempts => '尝试次数过多，请过一分钟再试';
+
+	/// zh-CN: '密码至少需要 $min 位'
+	String passwordTooShort({required Object min}) => '密码至少需要 ${min} 位';
+
+	/// zh-CN: '两次输入的密码不一致'
+	String get passwordMismatch => '两次输入的密码不一致';
+
+	/// zh-CN: '密码已经设置过，请直接登录'
+	String get alreadyConfigured => '密码已经设置过，请直接登录';
+
+	/// zh-CN: '登录失败：$error'
+	String failed({required Object error}) => '登录失败：${error}';
+
+	/// zh-CN: '账号与登录'
+	String get accountTitle => '账号与登录';
+
+	/// zh-CN: '修改密码'
+	String get changePassword => '修改密码';
+
+	/// zh-CN: '修改后，其他设备需要重新登录'
+	String get changePasswordSubtitle => '修改后，其他设备需要重新登录';
+
+	/// zh-CN: '密码已修改'
+	String get passwordChanged => '密码已修改';
+
+	/// zh-CN: '密码由服务器的 BREEZE_PASSWORD 环境变量指定，请在部署配置中修改。'
+	String get managedHint => '密码由服务器的 BREEZE_PASSWORD 环境变量指定，请在部署配置中修改。';
+
+	/// zh-CN: '服务器没有启用密码登录，任何能访问这个地址的人都可以使用。'
+	String get disabledHint => '服务器没有启用密码登录，任何能访问这个地址的人都可以使用。';
+
+	/// zh-CN: '退出登录'
+	String get logout => '退出登录';
+
+	/// zh-CN: '退出后，这台设备需要重新输入密码才能使用。'
+	String get logoutConfirm => '退出后，这台设备需要重新输入密码才能使用。';
+
+	/// zh-CN: '连接不上服务器'
+	String get unreachableTitle => '连接不上服务器';
+
+	/// zh-CN: '请确认 breeze-server 正在运行，然后重试。'
+	String get unreachableSubtitle => '请确认 breeze-server 正在运行，然后重试。';
+
+	/// zh-CN: '登录已失效，请重新登录'
+	String get expired => '登录已失效，请重新登录';
+}
+
 /// The flat map containing all translations for locale <zh-CN>.
 /// Only for edge cases! For simple maps, use the map function of this library.
 ///
@@ -6872,6 +6963,33 @@ extension on Translations {
 			'update.unknownArch' => '未知',
 			'dialog.hideOrClose' => '隐藏到托盘或关闭程序',
 			'dialog.rememberChoice' => '记住我的选择',
+			'serverAuth.loginTitle' => '登录 Breeze',
+			'serverAuth.loginSubtitle' => '输入密码以继续使用',
+			'serverAuth.setupTitle' => '设置访问密码',
+			'serverAuth.setupSubtitle' => '首次使用，请先设置一个密码。之后在任何设备上打开都需要输入它。',
+			'serverAuth.password' => '密码',
+			'serverAuth.newPassword' => '新密码',
+			'serverAuth.currentPassword' => '当前密码',
+			'serverAuth.confirmPassword' => '再输入一次密码',
+			'serverAuth.loginAction' => '登录',
+			'serverAuth.setupAction' => '设置密码并进入',
+			'serverAuth.wrongPassword' => '密码不正确',
+			'serverAuth.tooManyAttempts' => '尝试次数过多，请过一分钟再试',
+			'serverAuth.passwordTooShort' => ({required Object min}) => '密码至少需要 ${min} 位',
+			'serverAuth.passwordMismatch' => '两次输入的密码不一致',
+			'serverAuth.alreadyConfigured' => '密码已经设置过，请直接登录',
+			'serverAuth.failed' => ({required Object error}) => '登录失败：${error}',
+			'serverAuth.accountTitle' => '账号与登录',
+			'serverAuth.changePassword' => '修改密码',
+			'serverAuth.changePasswordSubtitle' => '修改后，其他设备需要重新登录',
+			'serverAuth.passwordChanged' => '密码已修改',
+			'serverAuth.managedHint' => '密码由服务器的 BREEZE_PASSWORD 环境变量指定，请在部署配置中修改。',
+			'serverAuth.disabledHint' => '服务器没有启用密码登录，任何能访问这个地址的人都可以使用。',
+			'serverAuth.logout' => '退出登录',
+			'serverAuth.logoutConfirm' => '退出后，这台设备需要重新输入密码才能使用。',
+			'serverAuth.unreachableTitle' => '连接不上服务器',
+			'serverAuth.unreachableSubtitle' => '请确认 breeze-server 正在运行，然后重试。',
+			'serverAuth.expired' => '登录已失效，请重新登录',
 			_ => null,
 		};
 	}

@@ -4,7 +4,9 @@ import 'package:zephyr/page/comic_read/cubit/image_size_cubit.dart';
 import 'package:zephyr/page/comic_read/json/common_ep_info_json/common_ep_info_json.dart';
 import 'package:zephyr/page/comic_read/method/image_header_size.dart';
 import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
+import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/type/enum.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 import 'package:zephyr/main.dart';
 
 /// 后台预解析章节图片尺寸并写入 [ImageSizeCubit]。
@@ -23,6 +25,45 @@ Future<void> prefetchChapterImageSizes({
   required int chapterOrder,
   required double contentWidth,
 }) async {
+  // 与 ImageDisplay 上报保持一致：存渲染宽度 + 等比高度。
+  void report(int cacheIndex, Size rawSize) {
+    if (rawSize.width <= 0 || rawSize.height <= 0) return;
+    final displayHeight = contentWidth * (rawSize.height / rawSize.width);
+    imageSizeCubit.updateSize(cacheIndex, Size(contentWidth, displayHeight));
+  }
+
+  if (isWeb) {
+    // 图片在服务端，一次问齐整章。
+    try {
+      final sizes = await ServerSession.instance.requireClient.fetchImageSizes(
+        uuid: from,
+        items: [
+          for (final doc in docs)
+            (
+              path: doc.path,
+              comicId: comicId,
+              chapterId: chapterId,
+              storageChapterId: doc.storageChapterId.trim(),
+            ),
+        ],
+      );
+      if (imageSizeCubit.isClosed) return;
+      for (final (index, size) in sizes.indexed) {
+        final cacheIndex = resolveStableSizeCacheIndex(
+          chapterOrder: chapterOrder,
+          localPageIndex: index,
+        );
+        if (size == null || imageSizeCubit.getSize(cacheIndex).isCached) {
+          continue;
+        }
+        report(cacheIndex, Size(size.width.toDouble(), size.height.toDouble()));
+      }
+    } catch (e, st) {
+      logger.w('预取图片尺寸失败', error: e, stackTrace: st);
+    }
+    return;
+  }
+
   for (var i = 0; i < docs.length; i++) {
     if (imageSizeCubit.isClosed) return;
 
@@ -47,14 +88,9 @@ Future<void> prefetchChapterImageSizes({
       if (filePath.isEmpty) continue;
 
       final rawSize = await readImageHeaderSize(filePath);
-      if (rawSize == null || rawSize.width <= 0 || rawSize.height <= 0) {
-        continue;
-      }
+      if (rawSize == null) continue;
       if (imageSizeCubit.isClosed) return;
-
-      // 与 ImageDisplay 上报保持一致：存渲染宽度 + 等比高度。
-      final displayHeight = contentWidth * (rawSize.height / rawSize.width);
-      imageSizeCubit.updateSize(cacheIndex, Size(contentWidth, displayHeight));
+      report(cacheIndex, rawSize);
     } catch (e, st) {
       logger.e(e, stackTrace: st);
       // 单张失败不影响其余图片。

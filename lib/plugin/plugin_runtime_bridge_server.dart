@@ -1,8 +1,5 @@
 /// Web 瘦客户端的插件桥：把插件调用转发到 `breeze-server`。
 ///
-/// 注：因精力问题，Web 瘦客户端与服务端（`breeze-server`）C/S 模式目前暂停推进，
-/// 现有代码暂作保留。
-///
 /// - 执行：`POST /api/v1/plugins/{uuid}/call`，返回 JSON 时把 `data` 重新编码
 ///   成 UTF-8，二进制（`Uint8Array`）时直接透传，与 FRB 侧语义一致；
 /// - runtime 生命周期：常驻 runtime 由服务端维护，客户端"始终已就绪"，
@@ -11,6 +8,7 @@
 /// - 字节码：浏览器没有本地字节码缓存，编译接口直接报不支持。
 library;
 
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:zephyr/network/server/breeze_server_client.dart';
@@ -33,7 +31,7 @@ class ServerPluginRuntimeBridge implements PluginRuntimeBridge {
 
   @override
   Future<String> currentBundle({required String runtimeName}) async =>
-      runtimeName;
+      jsonEncode(runtimeName);
 
   @override
   Future<bool> dropRuntime({required String runtimeName}) async => true;
@@ -62,13 +60,25 @@ class ServerPluginRuntimeBridge implements PluginRuntimeBridge {
     required String argsJson,
   }) async {
     final uuid = source.trim().isNotEmpty ? source.trim() : runtimeName.trim();
-    final result = await _client.callPlugin(
-      uuid: uuid,
-      fnPath: fnPath,
-      argsJson: argsJson,
-      runtimeName: runtimeName,
-    );
-    return QjsCallResult(source: result.source, bytes: result.bytes);
+    // 服务端装载脚本后自己跑 `init` 并负责重试，每个标签页再跑一次没有意义。
+    if (fnPath == 'init') {
+      return QjsCallResult(source: uuid, bytes: utf8.encode('null'));
+    }
+    try {
+      final result = await _client.callPlugin(
+        uuid: uuid,
+        fnPath: fnPath,
+        argsJson: argsJson,
+        // App 用单独的 runtime 预热 getInfo；服务端共用常驻的那一个，省内存。
+        runtimeName: runtimeName.startsWith('plugin_info_')
+            ? uuid
+            : runtimeName,
+      );
+      return QjsCallResult(source: result.source, bytes: result.bytes);
+    } on BreezeServerException catch (error) {
+      // 与 FRB 桥抛同一种错误：上层从 message 原文里识别「需要登录」等情况。
+      throw QjsCallFailure(source: uuid, message: error.message);
+    }
   }
 
   @override

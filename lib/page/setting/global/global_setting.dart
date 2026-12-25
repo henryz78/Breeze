@@ -10,6 +10,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_sheet.dart';
 import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
+import 'package:zephyr/page/setting/global/server_account_section.dart';
 import 'package:zephyr/page/setting/global/widgets.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dart';
 import 'package:zephyr/util/platform/platform_compat.dart';
@@ -163,8 +164,10 @@ class _GlobalSettingPageState extends ConsumerState<GlobalSettingPage> {
               onTap: () => _openSubPage(const StorageSettingRoute()),
             ),
           ]),
-          // 因精力问题，Web / 服务端 C/S 模式目前暂停推进，非开发模式下隐藏此入口。
-          if (widget.showServerEntriesOverride ??
+          // 网页固定连接提供它的服务器，只需要管理登录。
+          if (isWeb)
+            const ServerAccountSection()
+          else if (widget.showServerEntriesOverride ??
               shouldExposeClientServerEntry(
                 isDebug: kDebugMode,
                 isWeb: isWeb,

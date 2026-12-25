@@ -24,6 +24,7 @@ Future<int> batchExportComics({
   required List<ComicSimplifyEntryInfo> comics,
 }) async {
   if (comics.isEmpty) return 0;
+  if (isWeb) return _batchExportInBrowser(comics);
 
   final exportType = await _pickBatchExportType(context);
   if (exportType == null) return 0;
@@ -86,6 +87,21 @@ Future<int> batchExportComics({
       } catch (_) {}
     }
   }
+}
+
+Future<int> _batchExportInBrowser(List<ComicSimplifyEntryInfo> comics) async {
+  var success = 0;
+  for (final comic in comics) {
+    try {
+      await exportComicInBrowser(comic.id, comic.from.trim());
+      success++;
+      // 同一瞬间触发多个下载时，浏览器只会保留最后一个。
+      await Future<void>.delayed(const Duration(seconds: 1));
+    } catch (e, st) {
+      logger.e(e, stackTrace: st);
+    }
+  }
+  return success;
 }
 
 Future<String> _createBatchStagingDir() async {

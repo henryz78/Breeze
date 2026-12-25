@@ -26,7 +26,11 @@ class ServerSetupApp extends StatelessWidget {
     this.initialError = '',
     this.clientFactory,
     this.onSwitchToLocal,
+    this.canEditUrl = true,
   });
+
+  /// 是否允许改地址。网页只能连提供它的那台服务器，此时只给「重试」。
+  final bool canEditUrl;
 
   /// 探活成功并保存地址后调用，由调用方重新执行一次启动流程。
   final Future<void> Function() onConnected;
@@ -55,6 +59,7 @@ class ServerSetupApp extends StatelessWidget {
         initialError: initialError,
         clientFactory: clientFactory,
         onSwitchToLocal: onSwitchToLocal,
+        canEditUrl: canEditUrl,
       ),
     );
   }
@@ -67,8 +72,10 @@ class _ServerSetupView extends StatefulWidget {
     required this.initialError,
     this.clientFactory,
     this.onSwitchToLocal,
+    required this.canEditUrl,
   });
 
+  final bool canEditUrl;
   final Future<void> Function() onConnected;
   final String initialUrl;
   final String initialError;
@@ -122,7 +129,7 @@ class _ServerSetupViewState extends State<_ServerSetupView> {
         );
         return;
       }
-      await saveServerUrl(normalized);
+      if (widget.canEditUrl) await saveServerUrl(normalized);
       await widget.onConnected();
     } catch (e) {
       if (!mounted) return;
@@ -177,30 +184,38 @@ class _ServerSetupViewState extends State<_ServerSetupView> {
                 children: [
                   CalmEmptyState(
                     icon: Icons.dns_rounded,
-                    title: t.settings.serverConnectTitle,
-                    subtitle: widget.onSwitchToLocal == null
+                    title: widget.canEditUrl
+                        ? t.settings.serverConnectTitle
+                        : t.serverAuth.unreachableTitle,
+                    subtitle: !widget.canEditUrl
+                        ? t.serverAuth.unreachableSubtitle
+                        : widget.onSwitchToLocal == null
                         ? t.settings.serverConnectSubtitle
                         : '${t.settings.serverConnectSubtitle}\n'
                               '${t.settings.serverSwitchToLocalSubtitle}',
                   ),
                   const SizedBox(height: 18),
-                  CalmTextField(
-                    controller: _controller,
-                    hintText: t.settings.serverUrlHint,
-                    prefixIcon: Icons.link_rounded,
-                    errorText: _error.isEmpty ? null : _error,
-                    onSubmitted: (_) => _connect(),
-                  ),
-                  const SizedBox(height: 14),
+                  if (widget.canEditUrl) ...[
+                    CalmTextField(
+                      controller: _controller,
+                      hintText: t.settings.serverUrlHint,
+                      prefixIcon: Icons.link_rounded,
+                      errorText: _error.isEmpty ? null : _error,
+                      onSubmitted: (_) => _connect(),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
                   CalmButton(
-                    label: t.settings.serverConnectAction,
+                    label: widget.canEditUrl
+                        ? t.settings.serverConnectAction
+                        : t.common.retry,
                     icon: Icons.login_rounded,
                     variant: CalmButtonVariant.primary,
                     expand: true,
                     loading: _connecting,
                     onPressed: _connecting ? null : _connect,
                   ),
-                  if (sameOrigin.isNotEmpty) ...[
+                  if (widget.canEditUrl && sameOrigin.isNotEmpty) ...[
                     const SizedBox(height: 10),
                     CalmButton(
                       label: sameOrigin,

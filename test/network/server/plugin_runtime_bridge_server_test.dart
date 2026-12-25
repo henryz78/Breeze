@@ -92,7 +92,8 @@ void main() {
 
   test('runtime 生命周期由服务端维护：始终就绪，buildRuntime 是空操作', () async {
     expect(await bridge.isRuntimeInitialized(name: 'any'), isTrue);
-    expect(await bridge.currentBundle(runtimeName: 'r'), 'r');
+    // 与 FRB 桥一致：返回 JSON 文本。
+    expect(await bridge.currentBundle(runtimeName: 'r'), '"r"');
     expect(await bridge.dropRuntime(runtimeName: 'r'), isTrue);
 
     final install = await bridge.buildRuntime(

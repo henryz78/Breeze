@@ -136,9 +136,9 @@ pub async fn call(
 
     let bytes = state
         .plugins
-        .call(&uuid, &runtime_name, fn_path, &args_of(&request.args), "")
+        .call_raw(&uuid, &runtime_name, fn_path, &args_of(&request.args), "")
         .await
-        .map_err(ApiError::internal)?;
+        .map_err(|error| ApiError::Internal(anyhow::anyhow!(error.to_string())))?;
 
     // 二进制（Uint8Array）直接透传，JSON 则保持 application/json。
     if let Ok(value) = serde_json::from_slice::<Value>(&bytes) {
@@ -233,6 +233,45 @@ async fn proxy_image(state: AppState, uuid: String, params: ImageParams) -> ApiR
         bytes,
     )
         .into_response())
+}
+
+/// `POST /api/v1/plugins/{uuid}/image/sizes` 里的一张图。
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageSizeItem {
+    pub path: String,
+    pub comic_id: String,
+    #[serde(default)]
+    pub chapter_id: String,
+    #[serde(default)]
+    pub storage_chapter_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ImageSizesRequest {
+    pub items: Vec<ImageSizeItem>,
+}
+
+/// 批量读取已存在服务端的图片尺寸：`{"sizes":[[宽,高],null,...]}`，与请求同序。
+pub async fn image_sizes(
+    State(state): State<AppState>,
+    Path(uuid): Path<String>,
+    Json(request): Json<ImageSizesRequest>,
+) -> ApiResult<Json<Value>> {
+    let requests = request
+        .items
+        .into_iter()
+        .map(|item| ImageRequest {
+            source: uuid.clone(),
+            path: item.path,
+            comic_id: item.comic_id,
+            chapter_id: item.chapter_id,
+            storage_chapter_id: item.storage_chapter_id,
+            ..ImageRequest::default()
+        })
+        .collect();
+    let sizes = state.images.stored_sizes(requests).await?;
+    Ok(Json(json!({ "sizes": sizes })))
 }
 
 impl From<ImageError> for ApiError {

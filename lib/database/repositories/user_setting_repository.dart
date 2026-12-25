@@ -1,7 +1,6 @@
 import 'package:zephyr/object_box/model.dart';
 
-export 'package:zephyr/database/repositories/user_setting_repository_impl_io.dart'
-    if (dart.library.js_interop) 'package:zephyr/database/repositories/repository_impl_stub.dart';
+export 'package:zephyr/database/repositories/user_setting_repository_impl_io.dart';
 
 /// 全局设置仓库：`UserSetting` 恒为单行（id = 1）。
 ///

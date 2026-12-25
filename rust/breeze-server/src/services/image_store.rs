@@ -169,6 +169,36 @@ impl ImageStore {
         read_non_empty(&path).await
     }
 
+    /// 已经在服务端（下载目录或缓存）的图片尺寸；没有的为 `None`，不触发拉取。
+    ///
+    /// 阅读器用它在图片加载前就排好版，避免加载后跳动。
+    pub async fn stored_sizes(
+        &self,
+        requests: Vec<ImageRequest>,
+    ) -> Result<Vec<Option<(u32, u32)>>> {
+        let candidates: Vec<Vec<PathBuf>> = requests
+            .iter()
+            .map(|request| {
+                [&self.downloads_root, &self.cache_root]
+                    .into_iter()
+                    .filter_map(|root| request.asset_path(root).ok())
+                    .collect()
+            })
+            .collect();
+        tokio::task::spawn_blocking(move || {
+            candidates
+                .iter()
+                .map(|paths| {
+                    paths
+                        .iter()
+                        .find_map(|path| breeze_core::decode::image_dimensions(path))
+                })
+                .collect()
+        })
+        .await
+        .context("read image sizes failed")
+    }
+
     /// 在线拉取并按需反混淆，不写缓存。
     pub async fn fetch(&self, request: &ImageRequest) -> Result<Vec<u8>, ImageError> {
         self.fetch_in_group(request, "").await

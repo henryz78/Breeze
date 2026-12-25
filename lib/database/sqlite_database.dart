@@ -17,9 +17,9 @@ import 'package:zephyr/database/repositories/search_bookmark_repository.dart';
 import 'package:zephyr/database/repositories/search_subscription_repository.dart';
 import 'package:zephyr/database/repositories/unified_comic_repository.dart';
 import 'package:zephyr/database/repositories/user_setting_repository.dart';
+import 'package:zephyr/database/rust_database.dart' as rust;
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/model/comic_info_meta.dart';
-import 'package:zephyr/src/rust/api/database.dart' as rust;
 import 'package:zephyr/util/async/worker_pool.dart';
 import 'package:zephyr/util/rust/rust_loader.dart';
 

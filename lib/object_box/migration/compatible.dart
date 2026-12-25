@@ -7,6 +7,7 @@ import 'package:zephyr/database/database.dart';
 import 'package:zephyr/cubit/string_select.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/provider/global_setting_provider.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 
 import 'package:zephyr/object_box/migration/migration_v1_to_v2.dart';
@@ -76,8 +77,7 @@ bool hasLegacyObjectBoxDatabase(String dbRoot) {
 
 Future<void> ensureCompatibleMigration(BuildContext context) async {
   try {
-    final dbRoot = await getDbPath();
-    if (!hasLegacyObjectBoxDatabase(dbRoot)) {
+    if (isWeb || !hasLegacyObjectBoxDatabase(await getDbPath())) {
       final changed = await runNonLegacyCompatibleMigration(database);
       if (changed && context.mounted) {
         await _refreshGlobalSetting();

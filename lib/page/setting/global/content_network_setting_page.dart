@@ -13,7 +13,9 @@ import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/service/download/download_queue_manager.dart';
 import 'package:zephyr/util/network/network_policy.dart';
 import 'package:zephyr/util/platform/platform_compat.dart';
+import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
+import 'package:zephyr/widgets/toast.dart';
 
 @RoutePage()
 class ContentNetworkSettingPage extends ConsumerWidget {
@@ -192,8 +194,14 @@ class ContentNetworkSettingPage extends ConsumerWidget {
         value: state.chineseConvertMode,
         displayValue: chineseConvertItems[state.chineseConvertMode]!,
         items: chineseConvertItems,
-        onChanged: (ChineseConvertMode value) {
+        onChanged: (ChineseConvertMode value) async {
           if (value == state.chineseConvertMode) return;
+          try {
+            await prepareChineseConvert(value);
+          } catch (error) {
+            showErrorToast('$error');
+            return;
+          }
           notifier.updateState(
             (current) => current.copyWith(chineseConvertMode: value),
           );

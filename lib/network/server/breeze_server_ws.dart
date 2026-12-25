@@ -15,6 +15,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:zephyr/network/server/breeze_server_client.dart'
     show ServerDownloadTaskView;
 import 'package:zephyr/network/server/server_endpoint.dart';
+import 'package:zephyr/network/server/server_ws_channel.dart';
 
 /// 事件类型常量。
 class BreezeServerEventKinds {
@@ -23,6 +24,9 @@ class BreezeServerEventKinds {
   static const String hello = 'hello';
   static const String downloadTask = 'download.task';
   static const String downloadProgress = 'download.progress';
+
+  /// 下载队列里单章的进度，`data` 与下载任务表的一行对应。
+  static const String downloadChapter = 'download.chapter';
   static const String dbChange = 'db.change';
   static const String lagged = 'lagged';
   static const String pong = 'pong';
@@ -133,7 +137,8 @@ class BreezeServerWsClient {
     this.pingInterval = const Duration(seconds: 25),
     this.reconnectDelay = const Duration(milliseconds: 500),
     this.maxReconnectDelay = const Duration(seconds: 30),
-  }) : _channelFactory = channelFactory ?? WebSocketChannel.connect;
+  }) : _channelFactory =
+           channelFactory ?? ((uri) => openServerWebSocket(baseUrl, uri));
 
   /// 用户配置的服务器地址（已规范化）。
   final String baseUrl;
@@ -303,7 +308,6 @@ class BreezeServerWsClient {
       cancelOnError: true,
     );
     _emitStatus(BreezeServerWsStatus.connected);
-    _currentDelay = reconnectDelay;
     _startPing();
     // 连接就绪后立即 ping 一次，顺便验证链路。
     ping();

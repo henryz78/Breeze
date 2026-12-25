@@ -1,7 +1,7 @@
 import 'package:zephyr/database/database_errors.dart';
 import 'package:zephyr/database/db.dart';
 import 'package:zephyr/database/migration/objectbox_import.dart';
-import 'package:zephyr/src/rust/api/database.dart' as rust;
+import 'package:zephyr/database/rust_database.dart' as rust;
 
 export 'package:zephyr/database/database_errors.dart'
     show DatabaseIncompatibleException, currentSchemaVersion;

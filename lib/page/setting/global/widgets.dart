@@ -12,6 +12,7 @@ import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/util/network/proxy_setting.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
+import 'package:zephyr/widgets/server_login.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 Widget changeThemeColor(BuildContext context) {
@@ -536,6 +537,8 @@ class _ServerConnectionTestTileState extends State<ServerConnectionTestTile> {
     final client = (widget.clientFactory ?? _defaultClient)(url);
     try {
       final health = await client.health();
+      // 地址通了但没登录时，后续请求都会被拒绝，这里顺便登录。
+      if (!mounted || !await ensureServerLogin(context, client)) return;
       final message = t.settings.serverUrlTestSuccess(
         version: health.version,
         schemaVersion: '${health.schemaVersion}',

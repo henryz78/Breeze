@@ -1,7 +1,6 @@
 import 'package:zephyr/object_box/model.dart';
 
-export 'package:zephyr/database/repositories/reader_repository_impl_io.dart'
-    if (dart.library.js_interop) 'package:zephyr/database/repositories/repository_impl_stub.dart';
+export 'package:zephyr/database/repositories/reader_repository_impl_io.dart';
 
 /// 漫画阅读偏好仓库（阅读模式与逐漫画覆盖项）。
 abstract interface class ComicReadPreferenceRepository {

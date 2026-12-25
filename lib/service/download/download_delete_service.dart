@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:zephyr/main.dart';
+import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/bookshelf/service/comic_link_service.dart';
 import 'package:zephyr/service/download/download_queue_manager.dart';
@@ -15,6 +16,7 @@ import 'package:zephyr/service/download/models/download_task_json.dart';
 import 'package:zephyr/network/http/picture/picture.dart'
     show deleteComicDownloadDirectory;
 import 'package:zephyr/type/enum.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 /// 单章删除的结果。
 enum DeleteDownloadedChapterResult {
@@ -47,6 +49,16 @@ Future<DeleteDownloadedChapterResult> deleteDownloadedChapter({
   );
   if (pending != null) {
     throw StateError('章节还有未完成的下载任务，请先取消');
+  }
+
+  if (isWeb) {
+    // 图片在服务端，记录与文件由它一起删。
+    final deleted = await ServerSession.instance.requireClient
+        .deleteDownloadedChapter(from, comicId, chapterKey);
+    if (!deleted) return DeleteDownloadedChapterResult.notFound;
+    return await repository.findDownloadRecord(from, comicId) == null
+        ? DeleteDownloadedChapterResult.wholeComicDeleted
+        : DeleteDownloadedChapterResult.chapterDeleted;
   }
 
   final record = await repository.findDownloadRecord(from, comicId);

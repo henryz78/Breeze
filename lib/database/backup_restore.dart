@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:zephyr/config/global/global_setting.dart';
-import 'package:zephyr/src/rust/api/database.dart' as rust;
+import 'package:zephyr/database/rust_database.dart' as rust;
 
 /// 在当前 isolate 内执行备份导入：单事务内清库并恢复全部表，失败回滚保留导入前数据。
 ///

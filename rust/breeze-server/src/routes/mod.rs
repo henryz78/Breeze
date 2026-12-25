@@ -64,6 +64,10 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/plugins/{uuid}/image",
             get(plugins::image_get).post(plugins::image_post),
         )
+        .route(
+            "/api/v1/plugins/{uuid}/image/sizes",
+            post(plugins::image_sizes),
+        )
         // 插件远端抓取代理（C/S 模式下客户端不直连第三方）
         .route("/api/v1/plugins/fetch-url", post(plugin_proxy::fetch_url))
         .route("/api/v1/plugins/cloud-list", get(plugin_proxy::cloud_list))

@@ -263,6 +263,8 @@ class CalmTextField extends StatefulWidget {
     this.onChanged,
     this.onSubmitted,
     this.keyboardType,
+    this.autofillHints,
+    this.autofocus = false,
   });
 
   final TextEditingController? controller;
@@ -275,6 +277,8 @@ class CalmTextField extends StatefulWidget {
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final TextInputType? keyboardType;
+  final Iterable<String>? autofillHints;
+  final bool autofocus;
 
   @override
   State<CalmTextField> createState() => _CalmTextFieldState();
@@ -361,6 +365,8 @@ class _CalmTextFieldState extends State<CalmTextField> {
                   focusNode: _focus,
                   obscureText: _obscured,
                   keyboardType: widget.keyboardType,
+                  autofillHints: widget.autofillHints,
+                  autofocus: widget.autofocus,
                   onChanged: widget.onChanged,
                   onSubmitted: widget.onSubmitted,
                   textAlignVertical: TextAlignVertical.center,

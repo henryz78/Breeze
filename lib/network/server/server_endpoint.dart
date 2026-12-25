@@ -82,3 +82,15 @@ Uri? buildServerWebSocketUri(
   };
   return http.replace(scheme: scheme);
 }
+
+/// 当前页面的同源地址（`http://host:port`）。
+///
+/// 只有 http/https 页面才有同源地址：`Uri.origin` 对其他 scheme（例如本地
+/// 调试用的 `file://`）会抛 [StateError]，因此这里先判 scheme，拿不到就返回
+/// 空串，让调用方继续走「已保存地址 → 引导页」的降级路径。
+String sameOriginServerUrl() {
+  final base = Uri.base;
+  if (base.scheme != 'http' && base.scheme != 'https') return '';
+  if (base.host.isEmpty) return '';
+  return normalizeServerUrl(base.origin);
+}

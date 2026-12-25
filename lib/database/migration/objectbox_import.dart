@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:zephyr/database/db.dart';
+import 'package:zephyr/database/rust_database.dart' as rust;
 import 'package:zephyr/main.dart';
-import 'package:zephyr/src/rust/api/database.dart' as rust;
 
 /// 一次性把旧 ObjectBox LMDB 数据导入 SQLite。
 ///
