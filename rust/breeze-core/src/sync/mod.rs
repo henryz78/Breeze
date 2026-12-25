@@ -1009,7 +1009,7 @@ pub fn apply_plugin_block_data(handle: i64, plugin_block_data: &Value) -> Result
         if uuid.is_empty() {
             continue;
         }
-        local_by_uuid.insert(uuid, strip_id(item));
+        local_by_uuid.insert(uuid, item.clone());
     }
     let deleted_uuids: BTreeSet<String> = local_infos
         .iter()
@@ -1051,9 +1051,11 @@ pub fn apply_plugin_block_data(handle: i64, plugin_block_data: &Value) -> Result
             continue;
         }
         let existing = local_by_uuid.get(&uuid);
-        let resolved = plugins::resolve_plugin_info_for_apply(existing, &strip_id(remote));
-        if let Some(existing) = existing
-            && same_plugin_info_json(existing, &resolved)
+        let existing_info = existing.map(strip_id);
+        let resolved =
+            plugins::resolve_plugin_info_for_apply(existing_info.as_ref(), &strip_id(remote));
+        if let Some(existing_info) = &existing_info
+            && same_plugin_info_json(existing_info, &resolved)
         {
             continue;
         }
@@ -1067,7 +1069,7 @@ pub fn apply_plugin_block_data(handle: i64, plugin_block_data: &Value) -> Result
                     .unwrap_or(Value::from(0)),
             );
         }
-        local_by_uuid.insert(uuid, strip_id(&record));
+        local_by_uuid.insert(uuid, record.clone());
         upserts.push(record);
     }
     if !upserts.is_empty() {

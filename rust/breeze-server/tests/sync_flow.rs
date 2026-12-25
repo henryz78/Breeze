@@ -223,6 +223,27 @@ async fn webdav_upload_then_download_round_trips_the_favorites() {
     assert_ne!(id_a, id_b);
 }
 
+/// 两台设备装了同一个插件时，同步要更新已有记录，而不是再插入一条。
+#[tokio::test]
+async fn syncing_an_installed_plugin_updates_it_in_place() {
+    let app_state = state();
+    common::install_test_plugin(&app_state, "sync-plugin", "http://127.0.0.1").await;
+    let db = app_state.db.handle();
+    let mut block = breeze_core::sync::plugins::build_plugin_block_data(db).expect("build block");
+    let remote = &mut block["pluginInfos"][0];
+    remote["isEnabled"] = json!(false);
+    remote["updatedAt"] = json!(now_millis() + 60_000);
+
+    for _ in 0..2 {
+        breeze_core::sync::apply_plugin_block_data(db, &block).expect("apply block");
+    }
+
+    let infos = breeze_core::db::repos::plugins::list_infos_with_scripts(db).expect("list infos");
+    assert_eq!(infos.len(), 1);
+    assert_eq!(infos[0]["isEnabled"], json!(false));
+    assert_ne!(infos[0]["originScript"], json!(""));
+}
+
 #[tokio::test]
 async fn wrong_encryption_key_maps_to_a_structured_409() {
     let cloud = spawn_webdav().await;
