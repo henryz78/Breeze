@@ -24,7 +24,7 @@ cargo run -p breeze-server -- --host 0.0.0.0 --port 8080 --data-dir ./breeze_dat
 
 启动时：
 
-1. 建目录 → 打开 `<data-dir>/breeze.sqlite3`（与 App 相同的 v3 schema，`PRAGMA user_version = 3`）；
+1. 建目录 → 打开 `<data-dir>/breeze.sqlite3`（与 App 相同的 schema，旧版本自动升级）；
 2. 注册 QJS 宿主路由与默认宿主工具（`dart.getAppVersion` / `dart.getLocaleInfo` 返回 Web 端上报的
    版本与语言时区，`flutter.showToast` 转成 `plugin.toast` 事件）；
 3. 恢复下载队列，未完成的任务继续下载。

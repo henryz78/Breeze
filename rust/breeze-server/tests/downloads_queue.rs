@@ -273,6 +273,14 @@ async fn interrupted_task_resumes_after_restart_and_reuses_files() {
     let source = ImageSource::spawn().await;
     let first = common::state();
     common::install_script(&first, uuid, &plugin_script(uuid, &source.base)).await;
+    // 旧服务在测试里不会真的退出：先跑完一个任务，确认它的启动恢复已经结束，
+    // 不会和「重启后」的服务抢下面的任务。
+    let done = enqueue(
+        &app(first.clone()),
+        task(uuid, "c3", "", 3, &["ok/0.png"], &[]),
+    )
+    .await;
+    wait_for_state(&app(first.clone()), done, "completed").await;
     // 模拟下载到一半时进程被杀：任务停在「下载中」，第一张图已经落盘。
     let mut interrupted = task(uuid, "c1", "r1", 1, &["ok/1.png", "ok/2.png"], &[]);
     interrupted["isDownloading"] = json!(true);

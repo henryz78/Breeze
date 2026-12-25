@@ -97,3 +97,6 @@ ureq = "3.3.0"
 # 这里只做转发，windcore 再转发到 `breeze-core/host-fronting`。
 [features]
 host-fronting = ["rquickjs_playground/host-fronting"]
+# 把 Bika / 禁漫的 bundle 打包进二进制（编译时从 CDN 下载）。只有 App 迁移旧数据要用，
+# 服务端不预装插件，不启用。
+builtin-plugins = []

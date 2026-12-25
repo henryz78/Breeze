@@ -19,7 +19,7 @@
 
 - 应用本身不包含具体漫画内容，漫画数据通过**插件**获取。
 - 插件运行在技术栈 `Dart → Flutter Rust Bridge → Rust → QuickJS` 的 Rust 侧运行时中。
-- 默认内置插件（Bika、禁漫等）在 `rust/breeze-core/build.rs` 编译时从 CDN 下载（产物在 `rust/breeze-core/assets/`，已 gitignore）并打包进二进制。
+- 默认内置插件（Bika、禁漫等）在 `rust/breeze-core/build.rs` 编译时从 CDN 下载（产物在 `rust/breeze-core/assets/`，已 gitignore）并打包进 App；服务端不启用 `builtin-plugins` feature，不含这些 bundle。
 
 ### 1.2 主要仓库
 

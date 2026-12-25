@@ -22,7 +22,7 @@ members = ["breeze-core", "breeze-server"]
 exclude = ["rquickjs_playground", "lmdb_vl32"]
 
 [dependencies]
-breeze-core = { path = "breeze-core" }
+breeze-core = { path = "breeze-core", features = ["builtin-plugins"] }
 flutter_rust_bridge = "=2.13.0"
 image = { version = "0.25.10", default-features = false, features = [
     "jpeg",

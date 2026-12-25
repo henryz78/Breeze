@@ -6,7 +6,6 @@
 //! - `PluginConfig`：插件配置对象（读写语义复用 `breeze_core::db::plugin_config`）。
 
 use anyhow::{Context, Result};
-use breeze_core::builtin_plugins::{BUILTIN_PLUGINS, builtin_bundle};
 use breeze_core::db::plugin_config;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -227,8 +226,7 @@ pub fn script_source(db: &Db, uuid: &str) -> Result<Option<String>> {
                 .to_string(),
         ));
     }
-    // 没有落库脚本的内置插件直接吃打包进二进制的 bundle。
-    Ok(builtin_bundle(uuid).map(str::to_string))
+    Ok(None)
 }
 
 /// 局部更新插件字段（脚本可选）。
@@ -350,12 +348,6 @@ fn plugin_from_row(row: Value) -> PluginInfo {
         .get("name")
         .and_then(Value::as_str)
         .map(str::to_string)
-        .or_else(|| {
-            BUILTIN_PLUGINS
-                .iter()
-                .find(|plugin| plugin.uuid == uuid && !uuid.is_empty())
-                .map(|plugin| plugin.name.to_string())
-        })
         .unwrap_or_else(|| uuid.clone());
     PluginInfo {
         id: row.get("id").and_then(Value::as_i64).unwrap_or_default(),

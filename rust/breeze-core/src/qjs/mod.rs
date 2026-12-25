@@ -1827,6 +1827,7 @@ pub fn set_log_http_forward(url: String) -> Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "builtin-plugins")]
 pub fn get_js_bundle(name: String) -> Result<String> {
     Ok(crate::builtin_plugins::builtin_bundle(name.trim())
         .unwrap_or_default()

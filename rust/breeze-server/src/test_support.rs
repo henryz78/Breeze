@@ -30,7 +30,7 @@ pub fn temp_db(prefix: &str) -> (Db, PathBuf) {
     (db, path)
 }
 
-/// 完整的临时服务状态（含数据目录、内置插件、下载根目录）。
+/// 完整的临时服务状态（含数据目录、下载根目录）。
 pub fn temp_state(prefix: &str) -> AppState {
     let dir = temp_dir(prefix);
     let config = Config::new("127.0.0.1", 0, dir);
