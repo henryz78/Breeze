@@ -13,6 +13,7 @@ library;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zephyr/network/server/server_auth.dart';
 import 'package:zephyr/network/server/server_endpoint.dart';
 import 'package:zephyr/util/platform/platform_compat.dart';
 
@@ -140,6 +141,7 @@ class AppClientModeStore {
     } catch (_) {
       // 读不到偏好时保持默认值，不让启动失败。
     }
+    await ServerAuthTokens.load();
     _current = AppClientSetting(mode: mode, serverUrl: serverUrl);
     _loaded = true;
     return _current;

@@ -12,6 +12,7 @@ pub mod db_rpc;
 mod db_rpc_table;
 pub mod downloads;
 pub mod events;
+pub mod files;
 pub mod health;
 pub mod plugin_proxy;
 pub mod plugins;
@@ -130,6 +131,9 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/ws", get(events::ws))
         // 数据库 RPC：Web 端与 App 共用同一份仓库实现
         .route("/api/v1/db/{name}", post(db_rpc::call))
+        // 文件操作：Web 端的导入、编辑与备份
+        .route("/api/v1/files/content", get(files::read).put(files::write))
+        .route("/api/v1/files/{operation}", post(files::operate))
         // 用户数据：静态路由优先于 `{collection}`，不会互相抢
         .route("/api/v1/collections", get(collections))
         .route("/api/v1/{collection}", get(userdata::list))

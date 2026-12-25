@@ -1668,7 +1668,9 @@
   "web": {
     "nativeOnly": "当前平台不支持",
     "nativeOnlyMessage": "$feature 仅在原生客户端提供，Web 端已省略该能力",
-    "localFileUnsupported": "浏览器无法访问本地文件系统"
+    "localFileUnsupported": "浏览器无法访问本地文件系统",
+    "uploading": "正在上传，请稍候",
+    "uploadFailed": "上传失败（HTTP $status）"
   },
   "update": {
     "newVersion": "发现新版本",

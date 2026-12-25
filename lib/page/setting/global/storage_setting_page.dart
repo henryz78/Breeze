@@ -173,8 +173,15 @@ class _StorageSettingPageState extends ConsumerState<StorageSettingPage> {
             icon: Icons.storage_outlined,
           ),
           settingCardGroup([
-            // 浏览器没有本地缓存目录，Web 上不展示本地缓存入口。
-            if (!isWeb)
+            // 缓存都在服务端，占用显示在下面的服务端存储里。
+            if (isWeb)
+              settingCategoryTile(
+                icon: Icons.cleaning_services_outlined,
+                title: t.settings.cache,
+                subtitle: t.cache.cacheLimit,
+                onTap: () => context.pushRoute(const CacheSettingRoute()),
+              )
+            else
               settingActionTile(
                 icon: Icons.cleaning_services_outlined,
                 title: t.settings.cache,

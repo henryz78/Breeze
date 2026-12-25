@@ -26,6 +26,9 @@ import 'package:zephyr/util/ohos/file_bridge.dart';
 import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/util/platform/platform_compat.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
+import 'package:zephyr/util/platform/web_file_picker.dart';
+import 'package:zephyr/util/storage/get_path.dart';
+import 'package:path/path.dart' as p;
 import 'package:zephyr/widgets/toast.dart';
 
 const double _kWideBreakpoint = 900;
@@ -480,7 +483,10 @@ class _CoverPreviewState extends State<_CoverPreview> {
                   return placeholder;
                 }
                 return Image(
-                  image: _EditorFileImage(local, widget.imageRevision),
+                  // Web 返回的是图片地址；封面每次更换都会换文件名，不需要版本号。
+                  image: isWeb
+                      ? NetworkImage(local)
+                      : _EditorFileImage(local, widget.imageRevision),
                   fit: BoxFit.cover,
                   gaplessPlayback: true,
                 );
@@ -1730,6 +1736,18 @@ Future<({List<File> files, bool cleanupAfterUse})> _pickComicPhotos({
       files: [if (image != null) File(image.path)],
       cleanupAfterUse: false,
     );
+  }
+  if (isWeb) {
+    final paths = await pickFilesToServer(
+      directory: p.join(
+        await getCachePath(),
+        'comic_edit',
+        DateTime.now().microsecondsSinceEpoch.toString(),
+      ),
+      extensions: LocalComicScanner.imageExtensions,
+      multiple: multiple,
+    );
+    return (files: paths.map(File.new).toList(), cleanupAfterUse: true);
   }
   final typeGroup = XTypeGroup(
     label: 'images',

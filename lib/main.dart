@@ -30,6 +30,7 @@ import 'package:zephyr/i18n/system_locale_service.dart';
 import 'package:zephyr/network/http/wind_http.dart';
 import 'package:zephyr/network/server/breeze_server_client.dart';
 import 'package:zephyr/network/server/server_bootstrap.dart';
+import 'package:zephyr/network/server/server_file_system.dart';
 import 'package:zephyr/util/network/doh_setting.dart';
 import 'package:zephyr/util/network/network_policy.dart';
 import 'package:zephyr/util/system/process_arch.dart';
@@ -563,8 +564,10 @@ Future<void> _startWebClient() async {
 /// Web 可用的初始化子集。
 ///
 /// 与 [_initServices] 的差异都是「浏览器没有对应能力」的部分：不开 worker
-/// isolate、不读本地字体文件、不清理本地缓存；代理 / DoH 等网络设置由服务端应用。
+/// isolate、不清理本地缓存；代理 / DoH 等网络设置由服务端应用。
 Future<void> _initWebServices() async {
+  ServerFileSystem.install();
+
   _startupStage = '同步设备 ID';
   await ensureSyncDeviceId();
 
@@ -580,6 +583,10 @@ Future<void> _initWebServices() async {
   if (await database.userSettings.get() == null) {
     await database.userSettings.put(UserSetting());
   }
+
+  // 字体文件在服务端，要等连接建立。
+  _startupStage = '加载自定义字体';
+  await FontProfileController.instance.init();
 
   _startupStage = '加载设置';
   final globalSettingStore = await GlobalSettingStore.ensureLoaded();

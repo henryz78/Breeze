@@ -56,6 +56,8 @@ import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/detail_columns.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.dart';
 import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
+import 'package:zephyr/util/platform/web_file_picker.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/util/platform/platform_compat.dart';
 
@@ -2162,6 +2164,18 @@ Future<void> _importComic(BuildContext context) async {
       if (importRoot != null) {
         cleanupDir = p.dirname(p.dirname(importRoot));
       }
+    } else if (isWeb) {
+      final directory = p.join(
+        await getCachePath(),
+        'comic_import',
+        DateTime.now().millisecondsSinceEpoch.toString(),
+      );
+      final paths = await pickFilesToServer(
+        directory: directory,
+        extensions: const ['zip'],
+      );
+      importRoot = paths.firstOrNull;
+      cleanupDir = directory;
     } else {
       final file = await openFile(
         acceptedTypeGroups: [

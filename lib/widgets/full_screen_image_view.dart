@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:auto_route/auto_route.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:gal/gal.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:photo_view/photo_view.dart';
@@ -15,6 +16,7 @@ import 'package:zephyr/util/error/error_filter.dart';
 import 'package:zephyr/util/ohos/file_bridge.dart';
 import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/widgets/toast.dart';
+import 'package:zephyr/util/platform/browser_download.dart';
 import 'package:zephyr/util/platform/platform_compat.dart';
 import 'package:zephyr/util/io/local_image.dart';
 
@@ -125,7 +127,9 @@ class FullScreenImagePage extends StatelessWidget {
   Future<void> _saveImage() async {
     logger.d("download image");
 
-    if (BreezePlatform.isWindows ||
+    if (isWeb) {
+      await _saveImageInBrowser();
+    } else if (BreezePlatform.isWindows ||
         BreezePlatform.isLinux ||
         BreezePlatform.isMacOS) {
       // 桌面端使用文件选择器
@@ -145,6 +149,22 @@ class FullScreenImagePage extends StatelessWidget {
     } else if (BreezePlatform.isAndroid || BreezePlatform.isIOS || isOhos) {
       // 移动端 (iOS & Android) 使用 gal 插件保存到相册
       await _saveImageMobile(imagePath);
+    }
+  }
+
+  // 网页保存逻辑：交给浏览器下载
+  Future<void> _saveImageInBrowser() async {
+    try {
+      final bytes = await http.readBytes(Uri.base.resolve(imagePath));
+      final ext = imageExtensionFromHeader('', bytes.take(16).toList());
+      downloadBytes(bytes, '${DateTime.now().millisecondsSinceEpoch}$ext');
+    } catch (e, s) {
+      logger.e("网页保存图片失败", error: e, stackTrace: s);
+      showErrorToast(
+        t.reader.imageSaveFailedWithError(
+          error: normalizeSearchErrorMessage(e),
+        ),
+      );
     }
   }
 

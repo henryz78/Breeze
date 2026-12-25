@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/util/platform/platform_compat.dart';
+import 'package:zephyr/util/platform/web_file_picker.dart';
 
 const MethodChannel _filePickerChannel = MethodChannel(
   'com.zephyr.breeze/file_picker',
@@ -33,13 +34,24 @@ class LocalComicPickResult {
   final String path;
   final bool isDirectory;
 
-  /// Android 原生选择器已经把内容复制到该缓存目录；导入结束后删除。
+  /// Android 原生选择器与 Web 已经把内容放到该缓存目录；导入结束后删除。
   final String? cleanupRoot;
 }
 
 Future<LocalComicPickResult?> pickLocalComicArchive() async {
-  // 浏览器只能拿到 blob: 路径，无法交给本地文件导入流程。
-  if (isWeb) return null;
+  if (isWeb) {
+    final directory = _pickCachePath(await getCachePath());
+    final paths = await pickFilesToServer(
+      directory: directory,
+      extensions: localComicArchiveExtensions,
+    );
+    if (paths.isEmpty) return null;
+    return LocalComicPickResult(
+      path: paths.single,
+      isDirectory: false,
+      cleanupRoot: directory,
+    );
+  }
   if (BreezePlatform.isAndroid) {
     final destDir = await _createAndroidPickCacheDir();
     try {
@@ -84,8 +96,16 @@ Future<LocalComicPickResult?> pickLocalComicArchive() async {
 }
 
 Future<LocalComicPickResult?> pickLocalComicDirectory() async {
-  // 浏览器没有真正的目录句柄，目录导入在 Web 上不可用。
-  if (isWeb) return null;
+  if (isWeb) {
+    final directory = _pickCachePath(await getCachePath());
+    final path = await pickDirectoryToServer(directory: directory);
+    if (path == null) return null;
+    return LocalComicPickResult(
+      path: path,
+      isDirectory: true,
+      cleanupRoot: directory,
+    );
+  }
   if (BreezePlatform.isIOS) return null;
 
   // OHOS(非 PC/2in1)不支持目录选择，文件夹导入入口在上层隐藏；这里防御性返回。
@@ -124,17 +144,16 @@ Future<LocalComicPickResult?> pickLocalComicDirectory() async {
 }
 
 Future<String> _createAndroidPickCacheDir() async {
-  final cachePath = await getCachePath();
-  final dir = Directory(
-    p.join(
-      cachePath,
-      'local_comic_import',
-      'pick_${DateTime.now().microsecondsSinceEpoch}',
-    ),
-  );
+  final dir = Directory(_pickCachePath(await getCachePath()));
   await dir.create(recursive: true);
   return dir.path;
 }
+
+String _pickCachePath(String cachePath) => p.join(
+  cachePath,
+  'local_comic_import',
+  'pick_${DateTime.now().microsecondsSinceEpoch}',
+);
 
 Future<void> _deleteDir(String path) async {
   try {

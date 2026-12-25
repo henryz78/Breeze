@@ -3,6 +3,7 @@
 pub mod auth;
 pub mod download_worker;
 pub mod export;
+pub mod files;
 pub mod image;
 pub mod image_store;
 pub mod plugin_fetch;

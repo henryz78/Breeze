@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:ui';
 
 import 'package:http/http.dart' as http;
 import 'package:zephyr/i18n/i18n_helper.dart';
+import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/src/rust/frb_generated.dart';
 import 'package:zephyr/util/text/opencc_dictionary.dart';
+import 'package:zephyr/util/text/xxh3.dart';
 
 /// 浏览器能自己完成的 FRB 函数。
 ///
@@ -45,6 +48,46 @@ class WebRustApi implements RustLibApi {
     required String text,
     required String config,
   }) => _converters[config]?.convert(text) ?? text;
+
+  @override
+  String crateApiSimpleEncodePath({required String path}) =>
+      'f_${xxh3Hash128(utf8.encode(path))}';
+
+  // 压缩包的读写由服务端完成，路径与 [ServerFileSystem] 一致。
+
+  static Future<Map<String, dynamic>> _files(
+    String operation,
+    Map<String, Object?> body,
+  ) => ServerSession.instance.requireClient.runFileOperation(operation, body);
+
+  @override
+  Future<void> crateApiComicArchiveExtractComicArchive({
+    required String archivePath,
+    required String extractDir,
+  }) => _files('extract-comic', {'path': archivePath, 'to': extractDir});
+
+  @override
+  Future<void> crateApiDataBackupExtractDataBackupZip({
+    required String zipPath,
+    required String extractDir,
+  }) => _files('extract-backup', {'path': zipPath, 'to': extractDir});
+
+  @override
+  Future<void> crateApiDataBackupCreateDataBackupZip({
+    required String zipPath,
+    required String dataDir,
+    String? downloadDir,
+  }) => _files('create-backup', {
+    'path': zipPath,
+    'dataDir': dataDir,
+    'downloadDir': downloadDir,
+  });
+
+  @override
+  Future<String> crateApiDataBackupReadDataBackupConfig({
+    required String zipPath,
+  }) async =>
+      (await _files('backup-config', {'path': zipPath}))['config'] as String;
 
   @override
   List<String> crateApiLocalizationGetSystemLanguages() {

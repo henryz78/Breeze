@@ -2007,6 +2007,8 @@ class _Translations$web$en_US extends Translations$web$zh_CN {
 	@override String get nativeOnly => 'Not available on this platform';
 	@override String nativeOnlyMessage({required Object feature}) => '${feature} is only available in the native app; the web client omits it';
 	@override String get localFileUnsupported => 'The browser cannot access the local file system';
+	@override String get uploading => 'Uploading, please wait';
+	@override String uploadFailed({required Object status}) => 'Upload failed (HTTP ${status})';
 }
 
 // Path: update
@@ -3682,6 +3684,8 @@ extension on TranslationsEnUs {
 			'web.nativeOnly' => 'Not available on this platform',
 			'web.nativeOnlyMessage' => ({required Object feature}) => '${feature} is only available in the native app; the web client omits it',
 			'web.localFileUnsupported' => 'The browser cannot access the local file system',
+			'web.uploading' => 'Uploading, please wait',
+			'web.uploadFailed' => ({required Object status}) => 'Upload failed (HTTP ${status})',
 			'update.newVersion' => 'New version available',
 			'update.snoozeWeek' => 'Don\'t remind for a week',
 			'update.snoozeWeekSuccess' => 'No update reminders for the next week',

@@ -13,6 +13,7 @@ use crate::events::EventBus;
 use crate::routes::db_rpc::RpcTransactions;
 use crate::services::auth::AuthService;
 use crate::services::download_worker::DownloadService;
+use crate::services::files::FileSpace;
 use crate::services::image_store::ImageStore;
 use crate::services::plugin_runtime::PluginService;
 use crate::services::sync_service::SyncService;
@@ -37,6 +38,7 @@ impl AppState {
     /// 初始化数据目录、数据库、内置插件与 QJS 宿主。
     pub fn new(config: Config) -> Result<Self> {
         config.ensure_data_dirs()?;
+        FileSpace::new(&config).reset_workspace()?;
         let db = Arc::new(Db::open(&config.database_path())?);
         let seeded = plugins::seed_builtins(&db)?;
         if seeded > 0 {

@@ -5203,6 +5203,12 @@ class Translations$web$zh_CN {
 
 	/// zh-CN: '浏览器无法访问本地文件系统'
 	String get localFileUnsupported => '浏览器无法访问本地文件系统';
+
+	/// zh-CN: '正在上传，请稍候'
+	String get uploading => '正在上传，请稍候';
+
+	/// zh-CN: '上传失败（HTTP $status）'
+	String uploadFailed({required Object status}) => '上传失败（HTTP ${status}）';
 }
 
 // Path: update
@@ -6953,6 +6959,8 @@ extension on Translations {
 			'web.nativeOnly' => '当前平台不支持',
 			'web.nativeOnlyMessage' => ({required Object feature}) => '${feature} 仅在原生客户端提供，Web 端已省略该能力',
 			'web.localFileUnsupported' => '浏览器无法访问本地文件系统',
+			'web.uploading' => '正在上传，请稍候',
+			'web.uploadFailed' => ({required Object status}) => '上传失败（HTTP ${status}）',
 			'update.newVersion' => '发现新版本',
 			'update.snoozeWeek' => '一周内不再提醒',
 			'update.snoozeWeekSuccess' => '已设置：一周内不再提醒',

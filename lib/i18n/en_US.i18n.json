@@ -1667,7 +1667,9 @@
   "web": {
     "nativeOnly": "Not available on this platform",
     "nativeOnlyMessage": "$feature is only available in the native app; the web client omits it",
-    "localFileUnsupported": "The browser cannot access the local file system"
+    "localFileUnsupported": "The browser cannot access the local file system",
+    "uploading": "Uploading, please wait",
+    "uploadFailed": "Upload failed (HTTP $status)"
   },
   "update": {
     "newVersion": "New version available",

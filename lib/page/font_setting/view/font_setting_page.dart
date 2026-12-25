@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:auto_route/annotations.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +7,9 @@ import 'package:path/path.dart' as path;
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/util/font/font_profile.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
+import 'package:zephyr/util/platform/web_file_picker.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 @RoutePage()
@@ -73,6 +78,21 @@ class FontSettingPage extends StatelessWidget {
   }
 
   Future<void> _pickWeight(int weight) async {
+    if (isWeb) {
+      final directory = path.join(
+        await getCachePath(),
+        'font_import',
+        DateTime.now().millisecondsSinceEpoch.toString(),
+      );
+      final paths = await pickFilesToServer(
+        directory: directory,
+        extensions: const ['ttf', 'otf', 'ttc'],
+      );
+      if (paths.isEmpty) return;
+      await _saveWeight(weight, paths.single);
+      await Directory(directory).delete(recursive: true);
+      return;
+    }
     const typeGroup = XTypeGroup(
       label: 'font',
       extensions: ['ttf', 'otf', 'ttc'],

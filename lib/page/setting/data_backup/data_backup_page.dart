@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:auto_route/auto_route.dart';
@@ -23,7 +24,10 @@ import 'package:zephyr/widgets/toast.dart';
 
 import 'package:zephyr/page/setting/data_backup/method.dart';
 import 'package:zephyr/page/setting/data_backup/server_backup.dart';
+import 'package:zephyr/util/platform/browser_download.dart';
+import 'package:zephyr/util/platform/page_reload.dart';
 import 'package:zephyr/util/platform/platform_compat.dart';
+import 'package:zephyr/util/platform/web_file_picker.dart';
 
 @RoutePage()
 class DataBackupPage extends ConsumerStatefulWidget {
@@ -37,8 +41,8 @@ class _DataBackupPageState extends ConsumerState<DataBackupPage> {
   bool _includeDownloads = true;
   bool _busy = false;
 
-  /// 完整 C/S 模式下整库备份由服务端导出 / 导入 JSON；本地模式仍是 zip。
-  bool get _serverMode => AppClientModeStore.isServerMode;
+  /// 原生 C/S 模式下整库备份由服务端导出 / 导入 JSON；本地模式与 Web 是 zip。
+  bool get _serverMode => !isWeb && AppClientModeStore.isServerMode;
 
   @override
   Widget build(BuildContext context) {
@@ -98,11 +102,6 @@ class _DataBackupPageState extends ConsumerState<DataBackupPage> {
       await _exportServerData();
       return;
     }
-    // 浏览器不能写用户目录或缓存目录：导出经由 breeze-server 的流式下载完成。
-    if (isWeb) {
-      showErrorToast(t.web.localFileUnsupported);
-      return;
-    }
     // Android 写入用户自选目录需要「所有文件访问」权限，否则会 Permission denied
     final granted = await requestExportPermission();
     if (!granted) {
@@ -114,8 +113,8 @@ class _DataBackupPageState extends ConsumerState<DataBackupPage> {
     final fileName = 'Breeze-export-$timestamp.zip';
     late final String zipPath;
 
-    // iOS / OHOS 没有可写的目录路径：先写缓存，再走系统分享/另存为。
-    if (BreezePlatform.isIOS || isOhos) {
+    // iOS / OHOS / Web 没有可写的目录路径：先写缓存，再走系统分享/另存为/下载。
+    if (BreezePlatform.isIOS || isOhos || isWeb) {
       final cachePath = await getCachePath();
       zipPath = p.join(cachePath, fileName);
     } else {
@@ -144,7 +143,14 @@ class _DataBackupPageState extends ConsumerState<DataBackupPage> {
       if (!mounted) return;
       Navigator.of(context).pop();
 
-      if (isOhos) {
+      if (isWeb) {
+        downloadFromUrl(
+          ServerSession.instance.requireClient
+              .fileContentUri(zipPath, name: fileName, once: true)
+              .toString(),
+        );
+        showSuccessToast(t.dataBackup.webDownloadStarted);
+      } else if (isOhos) {
         final saved = await saveOhosFileToPicker(
           zipPath,
           suggestedName: fileName,
@@ -209,7 +215,7 @@ class _DataBackupPageState extends ConsumerState<DataBackupPage> {
     try {
       config = await readBackupConfig(
         filePath,
-        skipCopy: BreezePlatform.isAndroid,
+        skipCopy: BreezePlatform.isAndroid || isWeb,
       );
     } catch (e, s) {
       if (mounted) Navigator.of(context).pop();
@@ -220,7 +226,7 @@ class _DataBackupPageState extends ConsumerState<DataBackupPage> {
     }
 
     if (!mounted) {
-      _cleanupImportCache(config);
+      unawaited(_cleanupImportCache(config));
       _setBusy(false);
       return;
     }
@@ -234,13 +240,13 @@ class _DataBackupPageState extends ConsumerState<DataBackupPage> {
     );
 
     if (!confirmed) {
-      _cleanupImportCache(config);
+      unawaited(_cleanupImportCache(config));
       _setBusy(false);
       return;
     }
 
     if (!mounted) {
-      _cleanupImportCache(config);
+      unawaited(_cleanupImportCache(config));
       _setBusy(false);
       return;
     }
@@ -525,6 +531,20 @@ class _DataBackupPageState extends ConsumerState<DataBackupPage> {
       logger.i('Android 平台，使用原生选择器');
       return pickBackupZipAndroid();
     }
+    if (isWeb) {
+      final paths = await pickFilesToServer(
+        // 与 [readBackupConfig] 约定的缓存布局一致，省去一次复制。
+        directory: p.join(
+          await getCachePath(),
+          'breeze_backup_import',
+          DateTime.now().millisecondsSinceEpoch.toString(),
+          'zip',
+        ),
+        extensions: const ['zip'],
+        fileName: 'backup.zip',
+      );
+      return paths.firstOrNull;
+    }
 
     logger.i('非 Android 平台，使用 file_selector');
     final file = await openFile(
@@ -539,9 +559,9 @@ class _DataBackupPageState extends ConsumerState<DataBackupPage> {
     return file?.path;
   }
 
-  void _cleanupImportCache(BackupConfig config) {
+  Future<void> _cleanupImportCache(BackupConfig config) async {
     try {
-      Directory(config.cacheDir).deleteSync(recursive: true);
+      await Directory(config.cacheDir).delete(recursive: true);
     } catch (_) {}
   }
 
@@ -656,5 +676,6 @@ class _DataBackupPageState extends ConsumerState<DataBackupPage> {
         ),
       ],
     );
+    if (isWeb) reloadPage();
   }
 }

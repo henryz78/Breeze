@@ -25,6 +25,11 @@ bool get _isStandardDesktop => BreezePlatform.isLinux || BreezePlatform.isMacOS;
 // 核心路径获取
 // =========================================================
 
+/// Web 上的文件操作由服务端执行，路径是服务端约定的三个目录。
+const String kWebDownloadPath = '/downloads';
+const String kWebCachePath = '/cache';
+const String kWebFilePath = '/files';
+
 /// 获取应用“逻辑”根目录
 Future<String> getAppDirectory() async {
   if (_isPortableStrategy) {
@@ -66,6 +71,7 @@ Future<String> getDbPath() async {
 
 /// 获取文件存储路径
 Future<String> getFilePath() async {
+  if (isWeb) return kWebFilePath;
   String path;
   if (_isPortableStrategy) {
     final appDir = await getAppDirectory();
@@ -89,6 +95,7 @@ Future<String> getCachePath() async {
     await _ensureDirExists(override);
     return override;
   }
+  if (isWeb) return kWebCachePath;
   if (_isPortableStrategy) {
     final appDir = await getAppDirectory();
     final path = p.join(appDir, '..', 'cache');
@@ -119,6 +126,7 @@ Future<String> getDownloadPath() async {
     await _ensureDirExists(override);
     return override;
   }
+  if (isWeb) return kWebDownloadPath;
   final fileDir = await getFilePath();
   final downloadPath = p.join(fileDir, "downloads");
   await _ensureDirExists(downloadPath);

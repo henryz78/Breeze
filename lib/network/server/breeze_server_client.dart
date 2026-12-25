@@ -717,6 +717,7 @@ class BreezeServerClient {
     this.requestTimeout = const Duration(seconds: 20),
     this.databaseTimeout = const Duration(seconds: 60),
     this.pluginTimeout = const Duration(minutes: 3),
+    this.fileTimeout = const Duration(minutes: 30),
   }) : _http = ServerAuthHttpClient(
          httpClient ?? http.Client(),
          baseUrl: baseUrl,
@@ -732,6 +733,9 @@ class BreezeServerClient {
 
   /// 插件调用的兜底超时。插件自己会控制请求超时，这里只防连接假死。
   final Duration pluginTimeout;
+
+  /// 文件操作的超时；解压或打包整个下载目录可能要很久。
+  final Duration fileTimeout;
 
   final http.Client _http;
   final bool _ownsClient;
@@ -1477,6 +1481,48 @@ class BreezeServerClient {
       },
     );
     return uri?.toString() ?? '';
+  }
+
+  // ---------------- 文件 ----------------
+
+  /// `POST /api/v1/files/{operation}`：服务端目录里的文件操作。
+  Future<Map<String, dynamic>> runFileOperation(
+    String operation,
+    Map<String, Object?> body,
+  ) => _postJson(
+    '$breezeServerApiPrefix/files/$operation',
+    body,
+    timeout: fileTimeout,
+  );
+
+  /// 文件内容的地址。[name] 非空时浏览器会保存成文件；[once] 为 true 时下载完即删除。
+  Uri fileContentUri(
+    String path, {
+    String? name,
+    bool once = false,
+    int? offset,
+    int? length,
+  }) => _requireUri('$breezeServerApiPrefix/files/content', <String, String?>{
+    'path': path,
+    'name': ?name,
+    if (once) 'once': 'true',
+    'offset': ?offset?.toString(),
+    'length': ?length?.toString(),
+  });
+
+  Future<Uint8List> readFile(String path, {int? offset, int? length}) async {
+    final response = await _http
+        .get(fileContentUri(path, offset: offset, length: length))
+        .timeout(fileTimeout);
+    if (response.statusCode != 200) _decodeJsonObject(response);
+    return response.bodyBytes;
+  }
+
+  Future<void> writeFile(String path, List<int> bytes) async {
+    final response = await _http
+        .put(fileContentUri(path), body: bytes)
+        .timeout(fileTimeout);
+    if (response.statusCode != 204) _decodeJsonObject(response);
   }
 
   // ---------------- 数据库 RPC ----------------

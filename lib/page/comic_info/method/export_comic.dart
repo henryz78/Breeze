@@ -728,11 +728,21 @@ class _ExportImageEntry {
 }
 
 Future<String> detectImageExtension(File file) async {
+  var header = const <int>[];
   try {
     final raf = await file.open(mode: FileMode.read);
-    final header = await raf.read(16);
+    header = await raf.read(16);
     await raf.close();
-    final mimeType = lookupMimeType(file.path, headerBytes: header);
+  } catch (_) {
+    // 读不到文件头时只按文件名判断。
+  }
+  return imageExtensionFromHeader(file.path, header);
+}
+
+/// 根据文件头判断图片扩展名，认不出时按文件名猜。
+String imageExtensionFromHeader(String path, List<int> header) {
+  try {
+    final mimeType = lookupMimeType(path, headerBytes: header);
     if (mimeType != null) {
       switch (mimeType) {
         // 现代图片格式
@@ -828,5 +838,5 @@ Future<String> detectImageExtension(File file) async {
       }
     }
   } catch (_) {}
-  return _safeExportExtension(file.path);
+  return _safeExportExtension(path);
 }

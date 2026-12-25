@@ -58,14 +58,10 @@ class ServerAuthTokens {
   ServerAuthTokens._();
 
   static Map<String, String> _tokens = <String, String>{};
-  static Future<void>? _loading;
 
-  static Future<void> load() {
-    if (isWeb) return Future<void>.value();
-    return _loading ??= _load();
-  }
-
-  static Future<void> _load() async {
+  /// 读取已保存的令牌；启动与切换模式时调用一次，之后请求直接使用内存里的值。
+  static Future<void> load() async {
+    if (isWeb) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       final decoded = jsonDecode(
@@ -128,7 +124,6 @@ class ServerAuthHttpClient extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     if (!isWeb) {
-      await ServerAuthTokens.load();
       request.headers.addAll(ServerAuthTokens.headersOf(baseUrl));
     }
     final response = await _inner.send(request);

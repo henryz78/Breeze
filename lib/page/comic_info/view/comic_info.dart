@@ -495,7 +495,7 @@ class _ComicInfoState extends ConsumerState<_ComicInfo>
             : Icons.notifications_active_rounded,
       ),
       if (_type == ComicEntryType.download) ...[
-        if (AppClientModeStore.isLocalMode)
+        if (isWeb || AppClientModeStore.isLocalMode)
           CalmPopupMenuEntry<MenuOption>.item(
             value: MenuOption.edit,
             label: t.comicEdit.title,
