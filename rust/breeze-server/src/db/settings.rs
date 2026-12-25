@@ -11,11 +11,24 @@ use crate::db::Db;
 /// 网络配置在 `app_meta` 里的键。
 pub const NETWORK_CONFIG_KEY: &str = "server.network_config";
 
+/// 客户端信息（App 版本、语言时区）在 `app_meta` 里的键。
+pub const CLIENT_INFO_KEY: &str = "server.client_info";
+
 /// 读取网络配置快照；没存过时返回 `None`。
 pub fn load_network_config(db: &Db) -> Result<Option<Value>> {
+    load(db, NETWORK_CONFIG_KEY)
+}
+
+/// 写入网络配置快照（幂等覆盖）。
+pub fn save_network_config(db: &Db, value: &Value) -> Result<()> {
+    save(db, NETWORK_CONFIG_KEY, value)
+}
+
+/// 读取 `app_meta` 里的 JSON；没存过时返回 `None`。
+pub fn load(db: &Db, key: &str) -> Result<Option<Value>> {
     let row = db.row(
         "SELECT \"value\" FROM app_meta WHERE \"key\" = ?",
-        &[Value::String(NETWORK_CONFIG_KEY.to_string())],
+        &[Value::String(key.to_string())],
     )?;
     let Some(row) = row else {
         return Ok(None);
@@ -26,18 +39,18 @@ pub fn load_network_config(db: &Db) -> Result<Option<Value>> {
     if text.trim().is_empty() {
         return Ok(None);
     }
-    let parsed: Value = serde_json::from_str(text)
-        .with_context(|| format!("app_meta[{NETWORK_CONFIG_KEY}] is not valid JSON"))?;
+    let parsed: Value =
+        serde_json::from_str(text).with_context(|| format!("app_meta[{key}] is not valid JSON"))?;
     Ok(Some(parsed))
 }
 
-/// 写入网络配置快照（幂等覆盖）。
-pub fn save_network_config(db: &Db, value: &Value) -> Result<()> {
+/// 以 JSON 写入 `app_meta`（幂等覆盖）。
+pub fn save(db: &Db, key: &str, value: &Value) -> Result<()> {
     db.execute(
         "INSERT INTO app_meta (\"key\", \"value\") VALUES (?, ?) \
          ON CONFLICT(\"key\") DO UPDATE SET \"value\" = excluded.\"value\"",
         &[
-            Value::String(NETWORK_CONFIG_KEY.to_string()),
+            Value::String(key.to_string()),
             Value::String(value.to_string()),
         ],
     )?;

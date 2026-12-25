@@ -820,6 +820,15 @@ class BreezeServerClient {
     return ServerRuntimeNetwork.fromJson(Map<String, dynamic>.from(applied));
   }
 
+  /// `PUT /api/v1/runtime/client-info`：插件询问版本和语言时服务端用它回答。
+  Future<void> reportClientInfo({
+    required String appVersion,
+    required Map<String, dynamic> locale,
+  }) => _putJson('$breezeServerApiPrefix/runtime/client-info', {
+    'appVersion': appVersion,
+    'locale': locale,
+  });
+
   // ---------------- 下载库 ----------------
 
   /// `GET /api/v1/downloads/comics`

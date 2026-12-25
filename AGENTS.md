@@ -372,7 +372,7 @@ cargo run -p breeze-server -- --host 0.0.0.0 --port 8080 --data-dir ./breeze_dat
 
 - 数据库固定为 `<data-dir>/breeze.sqlite3`（v3 schema，与 App 同一个建表脚本）；
   下载资产在 `<data-dir>/downloads`，按 `f_<hash(source)>/f_<hash(comicId)>/f_<hash(chapterId)>/f_<hash(key)>` 布局。
-- 首次启动会把内置插件（Bika / 禁漫）写进 `PluginInfo` + `PluginScript`。
+- 新库不预装插件，与 App 一致：由用户在「发现」页安装。
 - 缓存 / 临时目录在 `<data-dir>/cache` 与 `<data-dir>/temp`：`GET /api/v1/storage/stats`
   统计占用，`POST /api/v1/storage/clear-cache` 只清这两个目录（下载资产与数据库不动）。
 - 插件云端列表、插件资源、更新版本与 `getInfo` 都由服务端代抓

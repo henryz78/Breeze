@@ -39,6 +39,9 @@ class BreezeServerEventKinds {
 
   /// 服务端同步失败，`data` 里带 `error` / `decryptionFailed`。
   static const String syncFailed = 'sync.failed';
+
+  /// 插件弹出提示，`data` 是 `{message, title, level, seconds}`。
+  static const String pluginToast = 'plugin.toast';
 }
 
 /// 一条服务端实时事件。

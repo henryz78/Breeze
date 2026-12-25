@@ -9,11 +9,15 @@
 
 use axum::Json;
 use axum::extract::State;
+use axum::http::StatusCode;
+use breeze_core::qjs::{self, HeadlessClientInfo};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::db::Db;
-use crate::db::settings::{NETWORK_CONFIG_KEY, load_network_config, save_network_config};
+use crate::db::settings::{
+    self, CLIENT_INFO_KEY, NETWORK_CONFIG_KEY, load_network_config, save_network_config,
+};
 use crate::error::{ApiError, ApiResult};
 use crate::state::AppState;
 
@@ -112,6 +116,39 @@ pub fn apply_persisted_network(db: &Db) -> anyhow::Result<()> {
         "applied persisted network config"
     );
     Ok(())
+}
+
+/// `PUT /api/v1/runtime/client-info`
+///
+/// 插件会询问 App 版本和语言时区，这些只有客户端知道。落库后没有客户端在线时
+/// （后台下载、追更）也能给出同样的回答。
+pub async fn put_client_info(
+    State(state): State<AppState>,
+    Json(info): Json<HeadlessClientInfo>,
+) -> ApiResult<StatusCode> {
+    let value = serde_json::to_value(&info)
+        .map_err(|error| ApiError::internal(anyhow::Error::new(error)))?;
+    if settings::load(&state.db, CLIENT_INFO_KEY)
+        .ok()
+        .flatten()
+        .as_ref()
+        != Some(&value)
+    {
+        settings::save(&state.db, CLIENT_INFO_KEY, &value).map_err(ApiError::internal)?;
+    }
+    qjs::set_headless_client_info(info);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// 启动时恢复最近一次的客户端信息；没有或损坏时用默认值。
+pub fn apply_persisted_client_info(db: &Db) {
+    let info = settings::load(db, CLIENT_INFO_KEY)
+        .ok()
+        .flatten()
+        .and_then(|value| serde_json::from_value::<HeadlessClientInfo>(value).ok());
+    if let Some(info) = info {
+        qjs::set_headless_client_info(info);
+    }
 }
 
 fn current_network() -> NetworkConfig {

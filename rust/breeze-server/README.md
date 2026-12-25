@@ -28,9 +28,8 @@ cargo run -p breeze-server -- --host 0.0.0.0 --port 8080 --data-dir ./breeze_dat
 启动时：
 
 1. 建目录 → 打开 `<data-dir>/breeze.sqlite3`（与 App 相同的 v3 schema，`PRAGMA user_version = 3`）；
-2. 首次启动把内置插件（Bika / 禁漫）写入 `PluginInfo` + `PluginScript`；
-3. 注册 QJS 宿主路由 + 无 GUI 的默认宿主工具（`dart.getAppVersion` / `dart.getLocaleInfo` / `flutter.showToast`）；
-4. 打开 CORS（来源放开、不携带凭据），供 Web 客户端跨域调用。
+2. 注册 QJS 宿主路由 + 无 GUI 的默认宿主工具（`dart.getAppVersion` / `dart.getLocaleInfo` / `flutter.showToast`）；
+3. 打开 CORS（来源放开、不携带凭据），供 Web 客户端跨域调用。
 
 下载资产目录：`<data-dir>/downloads`，布局与 App 的 `DownloadAssetStore` 一致：
 

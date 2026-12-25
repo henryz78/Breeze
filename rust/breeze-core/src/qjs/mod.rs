@@ -1897,22 +1897,58 @@ pub fn register_async_function(
     Ok(())
 }
 
-/// 服务端 / 无 GUI 宿主的默认宿主工具实现。
-///
-/// App 里这三个函数由 Flutter 侧 `registerDartTools()` 注册；breeze-server
-/// 没有 Dart，用这里的默认实现补齐，插件才能在同一套代码路径上跑起来：
-/// - `dart.getAppVersion`：返回编译期 crate 版本；
-/// - `dart.getLocaleInfo`：返回固定的 zh-CN / UTC 信息；
-/// - `flutter.showToast`：写 tracing 日志，不弹窗。
+/// 无界面环境里由客户端提供给插件的信息。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HeadlessClientInfo {
+    /// `dart.getAppVersion` 的返回值。
+    pub app_version: String,
+    /// `dart.getLocaleInfo` 的返回值。
+    pub locale: serde_json::Map<String, Value>,
+}
+
+static HEADLESS_CLIENT_INFO: LazyLock<std::sync::RwLock<HeadlessClientInfo>> =
+    LazyLock::new(Default::default);
+
+type ToastListener = Box<dyn Fn(&Value) + Send + Sync>;
+static TOAST_LISTENERS: LazyLock<std::sync::RwLock<Vec<ToastListener>>> =
+    LazyLock::new(Default::default);
+
+/// 更新插件看到的 App 版本与语言时区；下一次插件查询时生效。
+pub fn set_headless_client_info(info: HeadlessClientInfo) {
+    *HEADLESS_CLIENT_INFO
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = info;
+}
+
+fn headless_client_info() -> HeadlessClientInfo {
+    HEADLESS_CLIENT_INFO
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}
+
+/// 监听插件弹出的提示；参数是 `{message, title, level, seconds}`。
+pub fn add_plugin_toast_listener(listener: impl Fn(&Value) + Send + Sync + 'static) {
+    TOAST_LISTENERS
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .push(Box::new(listener));
+}
+
+/// 注册无界面环境的宿主工具：版本与语言来自最近一次连接的客户端，提示转给监听者。
 pub fn register_headless_host_tools() -> Result<()> {
     register_bridge_route_async_handler(BRIDGE_ROUTE_DART_GET_APP_VERSION, |_, _| async move {
-        let version = Value::String(env!("CARGO_PKG_VERSION").to_string());
+        let mut version = headless_client_info().app_version;
+        if version.is_empty() {
+            version = env!("CARGO_PKG_VERSION").to_string();
+        }
         let out = serde_json::to_string(&version).context("序列化 getAppVersion 结果失败")?;
         Ok(Value::String(out))
     })?;
 
     register_bridge_route_async_handler(BRIDGE_ROUTE_DART_GET_LOCALE_INFO, |_, _| async move {
-        let info = json!({
+        let mut info = json!({
             "language": "zh",
             "locale": "zh-CN",
             "systemLocale": "zh-CN",
@@ -1922,18 +1958,28 @@ pub fn register_headless_host_tools() -> Result<()> {
             "timeZone": "UTC",
             "timeZoneIANA": "UTC",
         });
+        if let Some(fields) = info.as_object_mut() {
+            fields.extend(headless_client_info().locale);
+        }
         let out = serde_json::to_string(&info).context("序列化 getLocaleInfo 结果失败")?;
         Ok(Value::String(out))
     })?;
 
     register_bridge_route_async_handler(BRIDGE_ROUTE_FLUTTER_SHOW_TOAST, |_, args| async move {
-        // 服务端没有 UI：只把消息记进日志，返回值与 Flutter 实现一致（空串）。
-        if let Some(payload) = args.get(1) {
-            let text = match payload {
-                Value::String(raw) => raw.clone(),
-                other => other.to_string(),
-            };
-            tracing::info!(target: "breeze_core::qjs", "plugin toast: {text}");
+        // 插件传来的内容可能是 JSON 字符串，统一成对象。
+        let payload = match args.get(1) {
+            Some(Value::String(raw)) => serde_json::from_str(raw).unwrap_or_default(),
+            Some(other) => other.clone(),
+            None => Value::Null,
+        };
+        if payload.is_object() {
+            for listener in TOAST_LISTENERS
+                .read()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .iter()
+            {
+                listener(&payload);
+            }
         }
         Ok(Value::Null)
     })?;

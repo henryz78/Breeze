@@ -102,37 +102,6 @@ pub fn now_millis() -> i64 {
     breeze_core::db::row::now_millis()
 }
 
-/// 首次启动时把内置插件（Bika / 禁漫）写进库。
-///
-/// 只在 uuid 不存在时插入，已有记录（用户可能改过开关或升级过脚本）保持不动。
-pub fn seed_builtins(db: &Db) -> Result<usize> {
-    let mut inserted = 0;
-    for plugin in BUILTIN_PLUGINS {
-        if get(db, plugin.uuid)?.is_some() {
-            continue;
-        }
-        let info = json!({
-            "name": plugin.name,
-            "uuid": plugin.uuid,
-            "version": "",
-            "bundled": true,
-        });
-        let request = InstallRequest {
-            uuid: plugin.uuid.to_string(),
-            name: Some(plugin.name.to_string()),
-            version: None,
-            script: plugin.bundle_js.to_string(),
-            revision: None,
-            debug: false,
-            debug_url: None,
-            is_enabled: true,
-        };
-        install_with_info(db, &request, info)?;
-        inserted += 1;
-    }
-    Ok(inserted)
-}
-
 /// 安装或升级插件（元数据由 `getInfoJson` 驱动）。
 pub fn install(db: &Db, request: &InstallRequest) -> Result<PluginInfo> {
     let info = json!({
@@ -439,29 +408,6 @@ fn flag(row: &Value, key: &str) -> bool {
 mod tests {
     use super::*;
     use crate::test_support::temp_db;
-
-    #[test]
-    fn seeds_builtins_once() {
-        let (db, path) = temp_db("plugins_seed");
-        assert_eq!(seed_builtins(&db).unwrap(), 2);
-        assert_eq!(seed_builtins(&db).unwrap(), 0);
-
-        let plugins = list(&db, false).unwrap();
-        assert_eq!(plugins.len(), 2);
-        assert!(plugins.iter().all(|plugin| plugin.has_script));
-        assert!(
-            plugins
-                .iter()
-                .any(|plugin| plugin.uuid == breeze_core::builtin_plugins::BIKA_PLUGIN_UUID)
-        );
-
-        let script = script_source(&db, breeze_core::builtin_plugins::JM_PLUGIN_UUID)
-            .unwrap()
-            .unwrap();
-        assert!(!script.is_empty());
-        db.close().unwrap();
-        let _ = std::fs::remove_file(path);
-    }
 
     #[test]
     fn install_patch_and_delete() {

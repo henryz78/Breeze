@@ -3,7 +3,6 @@
 mod common;
 
 use axum::http::StatusCode;
-use breeze_core::builtin_plugins;
 use breeze_server::app;
 use serde_json::json;
 
@@ -29,29 +28,12 @@ async fn health_reports_schema_and_version() {
 }
 
 #[tokio::test]
-async fn builtin_plugins_are_seeded_without_scripts_in_list() {
-    let state = common::state();
-    let router = app(state);
+async fn new_library_has_no_preinstalled_plugins() {
+    let router = app(common::state());
 
     let response = common::get(&router, "/api/v1/plugins").await;
     assert_eq!(response.status, StatusCode::OK);
-    let body = response.json();
-    let items = body["items"].as_array().unwrap();
-    assert_eq!(items.len(), 2);
-
-    let bika = items
-        .iter()
-        .find(|item| item["uuid"] == json!(builtin_plugins::BIKA_PLUGIN_UUID))
-        .expect("bika plugin seeded");
-    assert_eq!(bika["name"], json!("Bika"));
-    assert_eq!(bika["hasScript"], json!(true));
-    assert!(bika.get("script").is_none(), "list must not ship scripts");
-
-    let jm = items
-        .iter()
-        .find(|item| item["uuid"] == json!(builtin_plugins::JM_PLUGIN_UUID))
-        .expect("jm plugin seeded");
-    assert_eq!(jm["isEnabled"], json!(true));
+    assert_eq!(response.json()["items"], json!([]));
 }
 
 #[tokio::test]
@@ -73,6 +55,12 @@ async fn plugin_install_config_patch_delete_roundtrip() {
     .await;
     assert_eq!(installed.status, StatusCode::OK);
     assert_eq!(installed.json()["plugin"]["uuid"], json!(uuid));
+    let listed = common::get(&router, "/api/v1/plugins").await.json();
+    assert_eq!(listed["items"][0]["hasScript"], json!(true));
+    assert!(
+        listed["items"][0].get("script").is_none(),
+        "list must not ship scripts"
+    );
 
     // 配置：先空，再写，再读
     let config = common::get(&router, &format!("/api/v1/plugins/{uuid}/config")).await;

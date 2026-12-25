@@ -19,7 +19,7 @@ Future<GlobalSettingState?> restoreBackupDataInTransaction(
 }) async {
   final dataJson = dataJsonPath == null
       ? null
-      : File(dataJsonPath).readAsStringSync();
+      : await File(dataJsonPath).readAsString();
 
   final restoredGlobalJson = await rust.dbRestoreBackupData(
     handle: handle,

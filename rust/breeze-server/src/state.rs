@@ -8,7 +8,6 @@ use breeze_core::qjs;
 
 use crate::config::Config;
 use crate::db::Db;
-use crate::db::plugins;
 use crate::events::EventBus;
 use crate::routes::db_rpc::RpcTransactions;
 use crate::services::auth::AuthService;
@@ -35,15 +34,11 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// 初始化数据目录、数据库、内置插件与 QJS 宿主。
+    /// 初始化数据目录、数据库与 QJS 宿主。
     pub fn new(config: Config) -> Result<Self> {
         config.ensure_data_dirs()?;
         FileSpace::new(&config).reset_workspace()?;
         let db = Arc::new(Db::open(&config.database_path())?);
-        let seeded = plugins::seed_builtins(&db)?;
-        if seeded > 0 {
-            tracing::info!("seeded {seeded} builtin plugin(s)");
-        }
 
         init_qjs_host()?;
 
@@ -53,8 +48,12 @@ impl AppState {
             tracing::warn!("failed to load persisted network config: {error:#}");
         }
 
+        crate::routes::runtime::apply_persisted_client_info(&db);
+
         let events = Arc::new(EventBus::new());
         events.attach_db_changes(&db)?;
+        let toasts = Arc::clone(&events);
+        qjs::add_plugin_toast_listener(move |toast| toasts.publish("plugin.toast", toast.clone()));
 
         let plugins = Arc::new(PluginService::new((*db).clone()));
         let images = Arc::new(ImageStore::new(&config, Arc::clone(&plugins)));

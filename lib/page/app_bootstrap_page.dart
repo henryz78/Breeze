@@ -10,6 +10,8 @@ import 'package:zephyr/cubit/string_select.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/migration/compatible.dart';
+import 'package:zephyr/network/server/server_plugin_host.dart';
+import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/plugin/bridge/dart_tools_bridge.dart';
 import 'package:zephyr/plugin/local_comic_plugin.dart';
 import 'package:zephyr/plugin/plugin_cloud_update_service.dart';
@@ -77,6 +79,7 @@ class _AppBootstrapViewState extends ConsumerState<AppBootstrapView> {
     final stopwatch = Stopwatch()..start();
 
     registerDartTools();
+    if (ServerSession.instance.isConnected) unawaited(ServerPluginHost.start());
 
     ForegroundTaskService.instance.listenEvents();
     OhosBackgroundTaskService.instance.listenEvents();

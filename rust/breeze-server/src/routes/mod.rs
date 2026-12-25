@@ -26,7 +26,7 @@ use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderValue, header};
 use axum::middleware::from_fn_with_state;
-use axum::routing::{any, delete, get, patch, post};
+use axum::routing::{any, delete, get, patch, post, put};
 use serde_json::json;
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Predicate};
@@ -85,6 +85,7 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/runtime/network",
             get(runtime::get_network).put(runtime::put_network),
         )
+        .route("/api/v1/runtime/client-info", put(runtime::put_client_info))
         // 下载库
         .route("/api/v1/downloads/comics", get(downloads::list_comics))
         .route(
