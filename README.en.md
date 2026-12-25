@@ -28,6 +28,10 @@ We also thank **[Aidoku](https://github.com/Aidoku/Aidoku)** — our iOS / macOS
 > - Sponsorship is a voluntary gift. Please give only what you can afford; donations are non-refundable.
 > - Finally, the author will do their best to keep maintaining the project but cannot promise it will never slow down. If updates slow down someday, thank you for your understanding; your support will always keep the project going.
 
+## Self-hosted web version
+
+Run Breeze on your own server or NAS with Docker and use it from any browser: [setup guide (Chinese)](docs/self-hosting.md).
+
 ## Project Development Guide
 
 Plugin development documentation: <https://breeze-project-org.github.io/plugin-dev-docs/>

@@ -1,0 +1,16 @@
+# Breeze 自托管，说明见 docs/self-hosting.md。
+services:
+  breeze:
+    build: .
+    image: breeze-web
+    ports:
+      - "8080:8080"
+    volumes:
+      - breeze_data:/data
+    # environment:
+    #   # 不设置时，第一次打开网页会让你设置密码。
+    #   BREEZE_PASSWORD: "换成你的密码"
+    restart: unless-stopped
+
+volumes:
+  breeze_data:

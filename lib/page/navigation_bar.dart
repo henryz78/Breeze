@@ -171,7 +171,7 @@ class _NavigationBarState extends ConsumerState<NavigationBar> {
     final pageList = _buildPageList(globalSettingState);
     final navItems = _navItems(globalSettingState);
     return MemoryOverlayWidget(
-      enabled: globalSettingState.enableMemoryDebug,
+      enabled: !isWeb && globalSettingState.enableMemoryDebug,
       updateInterval: Duration(seconds: 1),
       child: Builder(
         builder: (context) {

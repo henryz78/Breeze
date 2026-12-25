@@ -26,7 +26,7 @@
 - **Dart/Flutter 应用**：`lib/`
 - **Rust FFI 库**：`rust/`（workspace 根包，crate 名 `windcore`）
 - **纯 Rust 内核**：`rust/breeze-core/`（无 `flutter_rust_bridge`，App 与后端服务共用）
-- **后端服务**：`rust/breeze-server/`（单用户、无鉴权的 HTTP/WebSocket 服务，复用 breeze-core；**因精力问题，与 Web 瘦客户端 / C/S 模式一并暂停推进**）
+- **后端服务**：`rust/breeze-server/`（单用户、密码登录的 HTTP/WebSocket 服务，复用 breeze-core，并托管 Web 端）
 - **QuickJS 运行时封装**：`rust/rquickjs_playground/`（独立子 crate，可整体抽离，不在 workspace 内）
 - **HarmonyOS 宿主工程**：`ohos/`（ArkTS 入口、`BreezeOhosPlugin`、hvigor 配置）
 - **OHOS 调试探针**：`tool/ohos/`（运行期、通知、WebView、音量键等最小启动验证）
@@ -107,7 +107,7 @@
 │   │   ├── src/db/schema_v3.sql # 唯一的建表脚本（schema.rs 负责版本迁移）
 │   │   ├── src/db/repos/        # 各领域仓库的全部业务 SQL（Dart 只做薄包装）
 │   │   └── assets/             # 编译期下载的 bundle（gitignore）
-│   ├── breeze-server/          # 单用户无鉴权 HTTP/WebSocket 服务（routes/ + services/ + db/；因精力问题，暂停推进）
+│   ├── breeze-server/          # 单用户 HTTP/WebSocket 服务，托管 Web 端（routes/ + services/ + db/）
 │   ├── rust-toolchain.toml     # 固定 Rust 1.96.1 与各平台 target
 │   ├── Cargo.toml              # workspace 根 + windcore 包清单
 │   └── rquickjs_playground/    # QuickJS 宿主运行时封装 crate（独立子 crate）
@@ -356,13 +356,20 @@ dart ./script/build/sign_ohos_hap.dart \
 | hvigor 报 `00305010 Syntax Error` / `Cannot read properties of undefined (reading 'filter')` | `.flutter-plugins-dependencies` 缺 `plugins.ohos`（官方 Flutter 的 pub get 会这样重写）。`ohos/hvigorconfig.ts` 已 try/catch 跳过注入，`build_ohos.dart` 构建前也会补齐该键 |
 | AOT 报 `Type 'ui.Hyphens' not found` | `.dart_tool/package_config.json` 的 `flutter` / `sky_engine` 指向了官方 Flutter（IDE 在构建期间对临时 pubspec 跑了 pub get）。`build_ohos.dart` 已固定 `FLUTTER_ROOT` 并在检测到覆盖时重试一次；仍失败就关掉 IDE 的自动 pub get 再构建 |
 
-### 5.5 后端服务（breeze-server）
+### 5.5 Web 端与后端服务（breeze-server）
 
-> **状态说明**：因精力问题，后端服务（`breeze-server`）、Web 瘦客户端及完整 C/S 模式目前**暂停推进**，现有代码与测试保留在仓库中暂不继续迭代。
+Web 端 = `flutter build web` + `rust/breeze-server`：界面与业务代码和 App 是同一份，数据库、文件、
+插件运行时、图片与下载都在服务端。部署见 `docs/self-hosting.md`，协议见 `rust/breeze-server/README.md`。
 
-单用户、无鉴权的 Rust 后端：复用 `breeze-core`，把插件运行时、下载库与用户数据
-以 HTTP + WebSocket 暴露给 C/S 原生客户端与 Web 瘦客户端。协议与部署细节见
-`rust/breeze-server/README.md`。
+- **数据库**：Web 端的 Dart 数据库调用经 `/api/v1/db/{name}` 执行 `breeze_core::db::repos` 的同名函数；
+  改动仓库函数签名后运行 `dart script/codegen/db_rpc_generate.dart` 重新生成接口表。
+- **其它 FRB 调用**：由 `lib/util/rust/web_rust_api.dart` 实现，新增 FRB 函数如果会在 Web 端用到，要在这里补上。
+- **文件**：`IOOverrides` 把 `File` / `Directory` 转发到服务端（`server_file_system.dart`），
+  只支持异步方法，业务代码不要用 `*Sync`。`Platform.*` 在 Web 端不可用，用 `platform_compat.dart`。
+- **字体**：中文等回退字体由 `script/web/fetch_fonts.py` 下载进部署包，网页不访问外部网站；
+  升级 Flutter 后重新运行即可。
+- **本地调试**：先启动服务端，再用同源代理把 `/api` 转给它、其余转给 `flutter run -d web-server`；
+  Web 端只访问同源的 `/api`。
 
 ```bash
 cd rust
@@ -381,7 +388,7 @@ cargo run -p breeze-server -- --host 0.0.0.0 --port 8080 --data-dir ./breeze_dat
 - 运行时网络配置（HTTP / SOCKS5 代理、DoH、TLS 校验、内网放行、请求阻断）由
   `PUT /api/v1/runtime/network` 写入服务端 SQLite 的 `app_meta`（键
   `server.network_config`），`AppState::new` 启动时读回并应用，重启后保留。
-- 不支持鉴权，**不要直接暴露到公网**；仅用于本机或可信局域网。
+- 单用户密码登录，只接受同源请求；公网访问需要放在 HTTPS 反向代理后面。
 
 ### 5.6 调试代理
 
@@ -440,6 +447,7 @@ cargo run -p breeze-server -- --host 0.0.0.0 --port 8080 --data-dir ./breeze_dat
 - **`.github/workflows/push-build.yml`**：`push` / `pull_request` 到 `main` 且改动 `lib/**` 或 `rust/**` 时触发，并行构建 Android / Linux / Windows / macOS / iOS / HarmonyOS 产物为 artifact，**不发布 Release**。HarmonyOS job 直接 `uses: ./.github/workflows/ohos-build.yml`（复用同一份 HAP 构建逻辑），产物为未签名 `Breeze-ohos-arm64-release`。workflow 级 concurrency 只在 `pull_request` 上取消被新推送覆盖的旧构建，`main` 的推送互不取消（保证每个提交都有完整产物）。Android 构建前会安装 CMake 3.22.1，运行 `script/android/prepare_android_waifu2x_deps.py` 准备 OpenCV / libwebp 依赖，再依次运行 `script/android/build_ncnn_static_android.py` 与 `script/android/build_waifu2x_cli_android.py` 生成 `libwaifu2x_cli.so`；NCNN 模型不再随包打包，改为首次运行时下载。Windows 构建前会安装 Inno Setup 7，由 `script/build/build_windows.dart` 调用 `ISCC.exe` 生成安装包。
 - **`.github/workflows/ohos-build.yml`**：HAP 构建的唯一实现，既支持手动触发（`workflow_dispatch`，可选 `arch=arm64|x64`、`build_mode=release|debug`、入口文件），也被 `push-build.yml` / `release.yml` 通过 `workflow_call` 复用（`workflow_call` 输入只能是 string，非法值由 job 内「校验输入参数」步骤拦截）。使用官方 Flutter 3.50.0 跑脚本、OHOS Flutter `3.47.7+ohos-0.0.1-pre` 构建、`ErBWs/setup-ohos` 提供 CLI 26，并在 Rust 工具链步骤同时安装 `aarch64-unknown-linux-ohos` 与 `x86_64-unknown-linux-ohos`（只装一个会导致另一 arch 失败）。未签名 HAP 存在时脚本退出码非 0 也按成功处理，产物为 `Breeze-ohos-<arch>-<mode>` artifact。
 - **`.github/workflows/release.yml`**：手动触发（`workflow_dispatch`），输入版本号后构建 Android / Linux / Windows / macOS / iOS / HarmonyOS 产物，上传符号表到 Sentry，创建 GitHub Release，更新 Homebrew Cask / Flathub，并发送 Telegram 通知。HarmonyOS job 复用 `ohos-build.yml`（arm64 release），`publish` 把 HAP 改名为 `Breeze-ohos-arm64-<version>.hap` 后随 Release 发布，并在下载表格中标注「未签名」。同一版本号有 workflow 级 concurrency 兜底，避免重复触发。Android 构建前同样会准备 waifu2x CLI 依赖并编译 CLI。
+- **`.github/workflows/web-image.yml`**：Release 发布后（或手动触发）构建自托管镜像（amd64 / arm64）并推送到 GHCR；改动镜像相关文件的 PR 只构建不推送。
 - **`.github/workflows/update-plugin-list.yml`**：每天定时从 `Breeze-plugin-list` 拉取插件名，更新 `README.md` / `README.en.md` 的插件列表标记区。
 - **`.github/workflows/update-tag-on-release.yml`**：Release 构建成功后触发，更新 `update-tag-version/latest-release.json` 并刷新 jsDelivr CDN tag（客户端插件/资源走该 tag 拉取）。
 - **`.github/workflows/release_to_telegram.yml`**：Release `published` 时触发，向 Telegram 发送版本消息与附件。
@@ -485,11 +493,11 @@ cargo run -p breeze-server -- --host 0.0.0.0 --port 8080 --data-dir ./breeze_dat
 | 新增数据源/插件支持 | `lib/network/http/plugin/unified_comic_plugin.dart`、`rust/src/api/qjs.rs` |
 | 修改数据库表结构 / 模型 | `rust/breeze-core/src/db/schema_v3.sql`（表/索引）、`rust/breeze-core/src/db/schema.rs`（schema 版本与迁移）、`rust/breeze-core/src/db/repos/`（领域 SQL）、`rust/breeze-core/src/db/row.rs`（列与模型 JSON 的形状）、`lib/object_box/model.dart`（JSON 模型）、`rust/src/api/database.rs`（FRB 签名）；改 Dart 模型后运行 codegen（§5.1） |
 | 修改全局设置 | `lib/config/global/global_setting.dart` |
-| 修改运行模式 / C/S 引导（暂停推进） | `lib/config/client_mode/app_client_mode.dart`（`SharedPreferences`，先于 `Database.open` 读取）、`lib/network/server/server_bootstrap.dart`、`lib/main.dart`（`_prepareNativeClientMode`） |
+| 修改运行模式 / C/S 引导 | `lib/config/client_mode/app_client_mode.dart`（`SharedPreferences`，先于 `Database.open` 读取）、`lib/network/server/server_bootstrap.dart`、`lib/main.dart`（`_prepareNativeClientMode`） |
 | 修改 HTTP 客户端分层 | `lib/network/http/wind_http.dart`（门面）、`wind_http_io.dart` / `wind_http_web.dart`（平台实现）、`wind_http_client_adapter.dart`（`http.Client` 适配） |
 | 修改图片/下载逻辑 | `lib/service/download/`、`lib/network/http/picture/` |
 | 修改 Rust 侧能力 | `rust/breeze-core/src/`（纯实现）+ `rust/src/api/`（FRB 签名），然后运行 `dart ./script/codegen/code_generate.dart`（§5.1） |
-| 修改后端服务 / HTTP 协议（暂停推进） | `rust/breeze-server/src/{routes,services,db}/`、`rust/breeze-server/README.md`，补 `rust/breeze-server/tests/` 用例 |
+| 修改后端服务 / HTTP 协议 | `rust/breeze-server/src/{routes,services,db}/`、`rust/breeze-server/README.md`，补 `rust/breeze-server/tests/` 用例 |
 | 修改 SQLite 表结构 | `rust/breeze-core/src/db/schema_v3.sql`（唯一建表脚本），并同步 `rust/breeze-core/src/db/schema.rs` 的迁移分支与 `CURRENT_SCHEMA_VERSION`、`lib/database/app_database.dart` 的 `currentSchemaVersion` |
 | 修改国际化文案 | `lib/i18n/*.i18n.json`，然后运行 `dart ./script/codegen/code_generate.dart`（§5.1） |
 | 修改 OHOS 构建 / 签名 | `script/build/build_ohos.dart`、`script/build/ohos_env.dart`、`script/build/sign_ohos_hap.dart`、`ohos/`、`docs/ohos_build.md` |

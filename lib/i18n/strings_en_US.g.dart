@@ -544,7 +544,6 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	@override String get clientModeLocalDesc => 'Data and plugins run on this device; no server needed';
 	@override String get clientModeServerDesc => 'Data and plugin execution live on breeze-server, easy to share';
 	@override String clientModeCurrent({required Object mode}) => 'Current: ${mode}';
-	@override String get clientModeWebForced => 'The browser build always runs in server mode';
 	@override String get clientModeRestartTitle => 'Restart required';
 	@override String get clientModeRestartBody => 'Running mode saved. Restart the app to apply.';
 	@override String get clientModeRestartNow => 'Restart now';
@@ -2006,9 +2005,12 @@ class _Translations$web$en_US extends Translations$web$zh_CN {
 	// Translations
 	@override String get nativeOnly => 'Not available on this platform';
 	@override String nativeOnlyMessage({required Object feature}) => '${feature} is only available in the native app; the web client omits it';
-	@override String get localFileUnsupported => 'The browser cannot access the local file system';
 	@override String get uploading => 'Uploading, please wait';
 	@override String uploadFailed({required Object status}) => 'Upload failed (HTTP ${status})';
+	@override String get cookieHint => 'A web page can\'t read cookies of other sites. Sign in on a new tab first, then paste that site\'s cookies here, either the Cookie request header from the developer tools or a JSON export from a cookie extension.';
+	@override String get cookieOpenSite => 'Open the sign-in page';
+	@override String get cookiePaste => 'Paste cookies';
+	@override String get cookieInvalid => 'No cookies for this site were found';
 }
 
 // Path: update
@@ -2503,7 +2505,6 @@ extension on TranslationsEnUs {
 			'settings.clientModeLocalDesc' => 'Data and plugins run on this device; no server needed',
 			'settings.clientModeServerDesc' => 'Data and plugin execution live on breeze-server, easy to share',
 			'settings.clientModeCurrent' => ({required Object mode}) => 'Current: ${mode}',
-			'settings.clientModeWebForced' => 'The browser build always runs in server mode',
 			'settings.clientModeRestartTitle' => 'Restart required',
 			'settings.clientModeRestartBody' => 'Running mode saved. Restart the app to apply.',
 			'settings.clientModeRestartNow' => 'Restart now',
@@ -2595,9 +2596,9 @@ extension on TranslationsEnUs {
 			'bookshelf.importExternalFolder' => 'Choose folder',
 			'bookshelf.importExternalFolderHint' => 'Scan images and archives in a folder',
 			'bookshelf.importExternalArchive' => 'Choose archive',
+			'bookshelf.importExternalArchiveHint' => 'Supports CBZ / CBR / CB7 / CBT',
 			_ => null,
 		} ?? switch (path) {
-			'bookshelf.importExternalArchiveHint' => 'Supports CBZ / CBR / CB7 / CBT',
 			'bookshelf.importExternalCompleted' => ({required Object title, required Object chapters, required Object images}) => 'Imported: ${title} (${chapters} chapters / ${images} pages)',
 			'bookshelf.importUncategorized' => 'Uncategorized',
 			'bookshelf.folderHint' => 'Bookshelf hints',
@@ -3109,9 +3110,9 @@ extension on TranslationsEnUs {
 			'comments.postCommentHint' => 'Enter comment content',
 			'comments.postReply' => 'Reply',
 			'comments.postReplyHint' => 'Enter reply content',
+			'comments.cancel' => 'Cancel',
 			_ => null,
 		} ?? switch (path) {
-			'comments.cancel' => 'Cancel',
 			'comments.confirm' => 'Confirm',
 			'comments.postSuccess' => 'Posted successfully',
 			'comments.postFailed' => ({required Object error}) => 'Failed to post: ${error}',
@@ -3623,9 +3624,9 @@ extension on TranslationsEnUs {
 			'download.cancelAllConfirm' => ({required Object count}) => 'Cancel all ${count} download tasks? Completed chapters will not be deleted.',
 			'download.cancelGroup' => 'Cancel all tasks for this comic',
 			'download.cancelGroupConfirm' => ({required Object count, required Object comicName}) => 'Cancel all ${count} download tasks for ${comicName}? Completed chapters will not be deleted.',
+			'download.cancelSelectedConfirm' => ({required Object count}) => 'Cancel downloading the ${count} selected chapters?',
 			_ => null,
 		} ?? switch (path) {
-			'download.cancelSelectedConfirm' => ({required Object count}) => 'Cancel downloading the ${count} selected chapters?',
 			'download.tasksCancelled' => 'Download tasks cancelled',
 			'download.paused' => 'Paused',
 			'download.completed' => 'Completed',
@@ -3683,9 +3684,12 @@ extension on TranslationsEnUs {
 			'notification.macPermissionRequired' => 'Please enable notification permission in system settings',
 			'web.nativeOnly' => 'Not available on this platform',
 			'web.nativeOnlyMessage' => ({required Object feature}) => '${feature} is only available in the native app; the web client omits it',
-			'web.localFileUnsupported' => 'The browser cannot access the local file system',
 			'web.uploading' => 'Uploading, please wait',
 			'web.uploadFailed' => ({required Object status}) => 'Upload failed (HTTP ${status})',
+			'web.cookieHint' => 'A web page can\'t read cookies of other sites. Sign in on a new tab first, then paste that site\'s cookies here, either the Cookie request header from the developer tools or a JSON export from a cookie extension.',
+			'web.cookieOpenSite' => 'Open the sign-in page',
+			'web.cookiePaste' => 'Paste cookies',
+			'web.cookieInvalid' => 'No cookies for this site were found',
 			'update.newVersion' => 'New version available',
 			'update.snoozeWeek' => 'Don\'t remind for a week',
 			'update.snoozeWeekSuccess' => 'No update reminders for the next week',

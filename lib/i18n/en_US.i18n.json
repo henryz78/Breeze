@@ -429,7 +429,6 @@
     "clientModeLocalDesc": "Data and plugins run on this device; no server needed",
     "clientModeServerDesc": "Data and plugin execution live on breeze-server, easy to share",
     "clientModeCurrent": "Current: $mode",
-    "clientModeWebForced": "The browser build always runs in server mode",
     "clientModeRestartTitle": "Restart required",
     "clientModeRestartBody": "Running mode saved. Restart the app to apply.",
     "clientModeRestartNow": "Restart now",
@@ -1667,9 +1666,12 @@
   "web": {
     "nativeOnly": "Not available on this platform",
     "nativeOnlyMessage": "$feature is only available in the native app; the web client omits it",
-    "localFileUnsupported": "The browser cannot access the local file system",
     "uploading": "Uploading, please wait",
-    "uploadFailed": "Upload failed (HTTP $status)"
+    "uploadFailed": "Upload failed (HTTP $status)",
+    "cookieHint": "A web page can't read cookies of other sites. Sign in on a new tab first, then paste that site's cookies here, either the Cookie request header from the developer tools or a JSON export from a cookie extension.",
+    "cookieOpenSite": "Open the sign-in page",
+    "cookiePaste": "Paste cookies",
+    "cookieInvalid": "No cookies for this site were found"
   },
   "update": {
     "newVersion": "New version available",

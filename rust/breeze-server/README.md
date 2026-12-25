@@ -1,16 +1,10 @@
 # breeze-server
 
-> [!NOTE]
-> **开发状态：暂停推进**
->
-> 因精力问题，后端服务（`breeze-server`）、Web 瘦客户端及完整 C/S 模式目前暂停推进，暂不继续开发新特性或跟进维护；现有代码与测试保留在仓库中供参考。
+Breeze 的**单用户**后端服务：复用 `../breeze-core`（同一套 SQLite 存储层与 QuickJS 插件运行时），
+托管 Web 端，并把插件调用、图片、下载与用户数据以 HTTP + WebSocket 提供给 Web 端和原生客户端的
+C/S 模式。
 
-Breeze 的**单用户、无鉴权**后端服务：复用 `../breeze-core`（同一套 SQLite 存储层与
-QuickJS 插件运行时），把插件调用、图片下载、下载库与用户数据以 HTTP + WebSocket 暴露给
-C/S 原生客户端和 Web 瘦客户端。
-
-> 没有账号体系、没有 token，**不要直接暴露到公网**。默认监听 `0.0.0.0:8080`，
-> 仅适合本机或可信局域网。
+自托管部署见 [`docs/self-hosting.md`](../../docs/self-hosting.md)，本文只讲参数、协议与代码结构。
 
 ## 启动
 
@@ -24,12 +18,16 @@ cargo run -p breeze-server -- --host 0.0.0.0 --port 8080 --data-dir ./breeze_dat
 | `--host` | `BREEZE_HOST` | `0.0.0.0` | 监听地址（必须是 IP） |
 | `--port` | `BREEZE_PORT` | `8080` | 监听端口 |
 | `--data-dir` | `BREEZE_DATA_DIR` | `./breeze_data` | 数据目录 |
+| `--web-dir` | `BREEZE_WEB_DIR` | 无 | Web 端静态文件目录，不填则只提供 API |
+| `--no-auth` | `BREEZE_NO_AUTH=1` | 关 | 关闭登录，仅适合前面已有其它认证的部署 |
+| — | `BREEZE_PASSWORD` | 无 | 登录密码（至少 8 位）；不设置时在网页上首次访问时设置 |
 
 启动时：
 
 1. 建目录 → 打开 `<data-dir>/breeze.sqlite3`（与 App 相同的 v3 schema，`PRAGMA user_version = 3`）；
-2. 注册 QJS 宿主路由 + 无 GUI 的默认宿主工具（`dart.getAppVersion` / `dart.getLocaleInfo` / `flutter.showToast`）；
-3. 打开 CORS（来源放开、不携带凭据），供 Web 客户端跨域调用。
+2. 注册 QJS 宿主路由与默认宿主工具（`dart.getAppVersion` / `dart.getLocaleInfo` 返回 Web 端上报的
+   版本与语言时区，`flutter.showToast` 转成 `plugin.toast` 事件）；
+3. 恢复下载队列，未完成的任务继续下载。
 
 下载资产目录：`<data-dir>/downloads`，布局与 App 的 `DownloadAssetStore` 一致：
 
@@ -48,32 +46,39 @@ downloads/f_<hash(source)>/f_<hash(comicId)>/f_<hash(chapterId)>/f_<hash(assetKe
 { "error": { "code": 404, "message": "..." } }
 ```
 
-### 跨域（CORS）与浏览器客户端
+### 登录
 
-Web 瘦客户端（Flutter Web / WASM）与 `:8080` 不同源，浏览器会强制检查 CORS。
-服务端的行为（实现见 `src/routes/mod.rs` 的 `cors()`）：
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/v1/auth/status` | 是否需要登录、是否已设置密码、当前是否已登录 |
+| POST | `/api/v1/auth/setup` | 首次设置密码并登录，已设置过时拒绝 |
+| POST | `/api/v1/auth/login` | 登录 |
+| POST | `/api/v1/auth/logout` | 退出当前设备 |
+| POST | `/api/v1/auth/password` | 修改密码，其它设备会退出登录 |
 
-| 项 | 值 | 说明 |
-|----|----|------|
-| `Access-Control-Allow-Origin` | `*` | 所有 HTTP 响应都带，**包括** `4xx` / `5xx`、`405`、404 fallback 与 `304` |
-| `Access-Control-Allow-Methods` | `GET, HEAD, POST, PUT, PATCH, DELETE` | 显式列举（不用 `*`，部分 WebView 不认通配符） |
-| `Access-Control-Allow-Headers` | 回显 `Access-Control-Request-Headers` | 客户端可自带 `Content-Type` / `If-None-Match` 等头，无需服务端白名单 |
-| `Access-Control-Expose-Headers` | `ETag`, `Content-Disposition` | 否则 JS 读不到资产 `ETag`（304 缓存）与导出文件名 |
-| `Access-Control-Max-Age` | `7200` | 预检结果缓存 2 小时（Chrome 上限），省掉每个 JSON 请求的一次往返 |
-
-`OPTIONS` 预检由中间件直接短路返回 `200`（空 body），不进路由匹配，所以未注册路径
-上的预检也是成功响应；真正的请求再返回 `404` / `405`，并且照样带 CORS 头。
-
-不启用 `Access-Control-Allow-Credentials`：服务端没有账号体系，浏览器也不会带 Cookie，
-而 `Allow-Origin: *` 与凭据本身就互斥。
-
-**WebSocket**：浏览器不按 CORS 规则校验 WS 握手（它只发 `Origin`，不做预检），
-服务端也不做同源校验、没有 Origin 白名单 —— 与「单用户、可信局域网」的定位一致。
-带 `Origin` 的跨源升级由 `tests/cors.rs` 覆盖。
+- 浏览器用 `HttpOnly` Cookie，原生客户端用 `Authorization: Bearer <token>`。除健康检查与登录接口外，
+  未登录一律 `401`（`reason: auth_required`）。
+- 密码用 Argon2 哈希，会话令牌只存摘要，都在 `<data-dir>/auth.json`；连续输错会限速。
+- 不开放跨域：Web 端与接口同源，其它网站发起的请求（含 WebSocket）直接 `403`
+  （`reason: cross_site`），见 `src/routes/auth.rs`。
 
 **浏览器下载**：导出端点返回 `Content-Disposition: attachment; filename="<ASCII 兜底>";
-filename*=UTF-8''<百分号编码原名>`。漫画标题常是中文，只给 `filename=` 时浏览器会退化成
-按 URL 最后一段（`export`）命名；带 `filename*` 的浏览器优先用 UTF-8 名字。
+filename*=UTF-8''<百分号编码原名>`，保证中文标题能正确命名。
+
+### Web 端专用接口
+
+Web 端没有本地数据库、文件系统与插件运行时，下面几组接口让它直接复用 App 的业务代码：
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | `/api/v1/db/{name}` | 数据库 RPC：`breeze_core::db::repos` 的函数，`{handle, args}`；接口表由 `script/codegen/db_rpc_generate.dart` 生成 |
+| POST | `/api/v1/files/{operation}` | 文件操作（列目录、复制、移动、解压等） |
+| GET/PUT | `/api/v1/files/content` | 读写文件内容 |
+| POST | `/api/v1/plugins/{uuid}/image/sizes` | 批量读取已存在服务端的图片尺寸 |
+| PUT | `/api/v1/runtime/client-info` | 上报客户端版本、语言与时区，供插件读取 |
+
+文件接口只能访问三个虚拟目录：`/downloads`、`/files`（长期文件，如字体）和 `/cache`（临时文件），
+不会暴露服务器上的真实路径。
 
 ### 健康与自省
 
@@ -101,7 +106,7 @@ filename*=UTF-8''<百分号编码原名>`。漫画标题常是中文，只给 `f
 
 ### 插件远端抓取代理
 
-C/S 模式（Web 瘦客户端与原生 App server 模式）下插件列表、插件资源与更新清单都由
+Web 端与原生客户端的 C/S 模式下插件列表、插件资源与更新清单都由
 **服务端**去拉：客户端不直连 GitHub / CDN，第三方 CORS 问题因此消失，而服务端的
 HTTP / SOCKS5 代理、DoH 与 TLS 设置对插件抓取同样生效。所有出站请求都走
 `services/plugin_fetch.rs`，它与插件运行时共用 `current_http_client_config()`
@@ -208,7 +213,7 @@ worker 串行执行：
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET (WS) | `/api/v1/ws` | WebSocket 订阅：`hello` / `download.task` / `download.progress` / `db.change` / `sync.started` / `sync.succeeded` / `sync.failed` / `pong` |
+| GET (WS) | `/api/v1/ws` | WebSocket 订阅：`hello` / `download.task` / `download.progress` / `download.chapter` / `db.change` / `plugin.toast` / `sync.started` / `sync.succeeded` / `sync.failed` / `pong` |
 
 连接建立后首帧推送 `hello`，之后按 `{"kind","at","data"}` 推送实时事件；客户端可发送 `{"type":"ping"}` 或 `{"type":"subscribe","kinds":[...]}` 过滤订阅。`db.change` 来自 SQLite 的 `update_hook`（`ChangeBus`），`data.tables` 是本次提交写过的表名，可用于让客户端与 Web 端精准失效缓存。
 
@@ -273,7 +278,7 @@ worker 串行执行：
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/api/v1/backup/export?includeDownloads=` | 整库 JSON 附件（`Content-Disposition`，浏览器跨域也能读到文件名） |
+| GET | `/api/v1/backup/export?includeDownloads=` | 整库 JSON 附件 |
 | POST | `/api/v1/backup/import?restoreDownloads=` | 请求体是备份 JSON，单个事务内清库 + 恢复 |
 
 导出的备份体形如：
@@ -343,8 +348,8 @@ src/
 │   ├── sync_service.rs      # 设备 ID / 块元数据 / 同步执行 / 状态机 / 自动排期
 │   ├── export.rs            # 流式 ZIP/CBZ
 │   └── image.rs             # 魔数嗅探 Content-Type
-└── routes/                  # health / plugins / plugin_proxy / storage / runtime /
-                             # downloads / events / sync / backup / userdata
+└── routes/                  # 见 mod.rs；web.rs 托管静态文件，auth.rs 负责登录检查，
+                             # db_rpc.rs / files.rs 是 Web 端专用接口
 ```
 
 `../breeze-core/src` 里与同步相关的部分：

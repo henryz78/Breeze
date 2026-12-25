@@ -8,6 +8,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/src/rust/api/qjs.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 import 'package:zephyr/util/system/impeller_config.dart';
 import 'package:zephyr/widgets/toast.dart';
 
@@ -59,10 +60,12 @@ class _DebugSettingPageState extends ConsumerState<DebugSettingPage> {
           ),
           settingCardGroup([
             _logAddress(state, notifier),
-            _enableMemoryDebug(state, notifier),
-            _blockRustHttpRequests(state, notifier),
-            if (defaultTargetPlatform == TargetPlatform.android)
-              _forceEnableImpeller(state, notifier),
+            // 插件与网络请求在服务端运行，阻断请求的开关在「服务端网络」里。
+            if (!isWeb) ...[
+              _enableMemoryDebug(state, notifier),
+              _blockRustHttpRequests(state, notifier),
+            ],
+            if (BreezePlatform.isAndroid) _forceEnableImpeller(state, notifier),
           ]),
           if (kDebugMode) ...[
             settingSectionTitle(

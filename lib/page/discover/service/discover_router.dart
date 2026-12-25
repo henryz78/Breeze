@@ -6,6 +6,7 @@ import 'package:zephyr/page/search/cubit/search_cubit.dart';
 import 'package:zephyr/page/search_result/bloc/search_bloc.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/util/json/json_value.dart';
+import 'package:zephyr/util/system/open_web_page.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/ui/ui.dart';
@@ -111,7 +112,7 @@ class DiscoverRouter {
     if (!context.mounted) {
       return;
     }
-    context.pushRoute(WebViewRoute(info: [title, url]));
+    openWebPage(context, title: title, url: url);
   }
 
   static Future<void> _openPluginFunction(

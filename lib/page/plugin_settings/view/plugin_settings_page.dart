@@ -11,12 +11,14 @@ import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/plugin/unified_comic_plugin.dart';
 import 'package:zephyr/page/plugin_settings/cubit/plugin_settings_cubit.dart';
 import 'package:zephyr/page/plugin_settings/method/plugin_settings_web_login.dart';
+import 'package:zephyr/page/plugin_settings/widgets/cookie_login_dialog.dart';
 import 'package:zephyr/page/plugin_settings/widgets/plugin_settings_content.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/plugin/plugin_cloud_update_service.dart';
 import 'package:zephyr/plugin/plugin_install_service.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
 import 'package:zephyr/plugin/utils/plugin_cloud_download_utils.dart';
+import 'package:zephyr/util/error/error_filter.dart';
 import 'package:zephyr/util/event/event.dart';
 import 'package:zephyr/util/system/external_link.dart';
 import 'package:zephyr/util/event/webview_observe_bus.dart';
@@ -177,6 +179,20 @@ class _PluginSettingsPageViewState
     _submittingWebCookie = false;
     _externalFallbackTriggered = false;
     _externalLoginPolling = false;
+
+    if (isWeb) {
+      if (!mounted) return;
+      final cookie = await showCookieLoginDialog(context, config);
+      if (cookie == null) return;
+      await _submitCookieWithConfig(
+        config,
+        cookie: cookie,
+        url: config.redirectWatchUrl.isNotEmpty
+            ? config.redirectWatchUrl
+            : config.openUrl,
+      );
+      return;
+    }
 
     _webLoginSub = WebViewObserveBus.stream.listen(
       (event) => unawaited(_handleWebLoginObserveEvent(event)),
@@ -442,6 +458,8 @@ class _PluginSettingsPageViewState
         error: e,
         stackTrace: stackTrace,
       );
+      // App 会继续轮询 Cookie；网页是手动粘贴的，要告诉用户没成功。
+      if (isWeb) showErrorToast(normalizeSearchErrorMessage(e));
     } finally {
       _submittingWebCookie = false;
     }

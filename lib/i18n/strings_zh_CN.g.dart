@@ -1385,9 +1385,6 @@ class Translations$settings$zh_CN {
 	/// zh-CN: '当前：$mode'
 	String clientModeCurrent({required Object mode}) => '当前：${mode}';
 
-	/// zh-CN: '浏览器端固定使用服务端模式，无法切换到纯本地'
-	String get clientModeWebForced => '浏览器端固定使用服务端模式，无法切换到纯本地';
-
 	/// zh-CN: '需要重启'
 	String get clientModeRestartTitle => '需要重启';
 
@@ -5201,14 +5198,23 @@ class Translations$web$zh_CN {
 	/// zh-CN: '$feature 仅在原生客户端提供，Web 端已省略该能力'
 	String nativeOnlyMessage({required Object feature}) => '${feature} 仅在原生客户端提供，Web 端已省略该能力';
 
-	/// zh-CN: '浏览器无法访问本地文件系统'
-	String get localFileUnsupported => '浏览器无法访问本地文件系统';
-
 	/// zh-CN: '正在上传，请稍候'
 	String get uploading => '正在上传，请稍候';
 
 	/// zh-CN: '上传失败（HTTP $status）'
 	String uploadFailed({required Object status}) => '上传失败（HTTP ${status}）';
+
+	/// zh-CN: '网页无法读取其他网站的 Cookie。请先在新标签页登录，再把该网站的 Cookie 粘贴到这里：可以是开发者工具里请求头的 Cookie，也可以是 Cookie 扩展导出的 JSON。'
+	String get cookieHint => '网页无法读取其他网站的 Cookie。请先在新标签页登录，再把该网站的 Cookie 粘贴到这里：可以是开发者工具里请求头的 Cookie，也可以是 Cookie 扩展导出的 JSON。';
+
+	/// zh-CN: '打开登录网页'
+	String get cookieOpenSite => '打开登录网页';
+
+	/// zh-CN: '粘贴 Cookie'
+	String get cookiePaste => '粘贴 Cookie';
+
+	/// zh-CN: '没有识别到这个网站的 Cookie'
+	String get cookieInvalid => '没有识别到这个网站的 Cookie';
 }
 
 // Path: update
@@ -5776,7 +5782,6 @@ extension on Translations {
 			'settings.clientModeLocalDesc' => '数据与插件都在本机运行，无需服务器',
 			'settings.clientModeServerDesc' => '数据与插件执行在 breeze-server，便于多端共享',
 			'settings.clientModeCurrent' => ({required Object mode}) => '当前：${mode}',
-			'settings.clientModeWebForced' => '浏览器端固定使用服务端模式，无法切换到纯本地',
 			'settings.clientModeRestartTitle' => '需要重启',
 			'settings.clientModeRestartBody' => '运行模式已保存，重启应用后生效。',
 			'settings.clientModeRestartNow' => '立即重启',
@@ -5869,9 +5874,9 @@ extension on Translations {
 			'bookshelf.importExternalFolderHint' => '扫描文件夹中的图片与压缩包',
 			'bookshelf.importExternalArchive' => '选择压缩包',
 			'bookshelf.importExternalArchiveHint' => '支持 CBZ / CBR / CB7 / CBT',
+			'bookshelf.importExternalCompleted' => ({required Object title, required Object chapters, required Object images}) => '导入完成：${title}（${chapters} 章 / ${images} 张图）',
 			_ => null,
 		} ?? switch (path) {
-			'bookshelf.importExternalCompleted' => ({required Object title, required Object chapters, required Object images}) => '导入完成：${title}（${chapters} 章 / ${images} 张图）',
 			'bookshelf.importUncategorized' => '未分类',
 			'bookshelf.folderHint' => '书架说明',
 			'bookshelf.removeFromFolder' => '移出文件夹',
@@ -6383,9 +6388,9 @@ extension on Translations {
 			'comments.postComment' => '发表评论',
 			'comments.postCommentHint' => '输入评论内容',
 			'comments.postReply' => '回复评论',
+			'comments.postReplyHint' => '输入回复内容',
 			_ => null,
 		} ?? switch (path) {
-			'comments.postReplyHint' => '输入回复内容',
 			'comments.cancel' => '取消',
 			'comments.confirm' => '确认',
 			'comments.postSuccess' => '发布成功',
@@ -6897,9 +6902,9 @@ extension on Translations {
 			'download.cancelAll' => '取消全部',
 			'download.cancelAllConfirm' => ({required Object count}) => '确定要取消全部 ${count} 个下载任务吗？已完成的章节不会被删除。',
 			'download.cancelGroup' => '取消该漫画的全部任务',
+			'download.cancelGroupConfirm' => ({required Object comicName, required Object count}) => '确定要取消 ${comicName} 的全部 ${count} 个下载任务吗？已完成的章节不会被删除。',
 			_ => null,
 		} ?? switch (path) {
-			'download.cancelGroupConfirm' => ({required Object comicName, required Object count}) => '确定要取消 ${comicName} 的全部 ${count} 个下载任务吗？已完成的章节不会被删除。',
 			'download.cancelSelectedConfirm' => ({required Object count}) => '确定要取消下载已选中的 ${count} 个章节吗？',
 			'download.tasksCancelled' => '已取消下载任务',
 			'download.paused' => '已暂停',
@@ -6958,9 +6963,12 @@ extension on Translations {
 			'notification.macPermissionRequired' => '请在系统设置中开启通知权限',
 			'web.nativeOnly' => '当前平台不支持',
 			'web.nativeOnlyMessage' => ({required Object feature}) => '${feature} 仅在原生客户端提供，Web 端已省略该能力',
-			'web.localFileUnsupported' => '浏览器无法访问本地文件系统',
 			'web.uploading' => '正在上传，请稍候',
 			'web.uploadFailed' => ({required Object status}) => '上传失败（HTTP ${status}）',
+			'web.cookieHint' => '网页无法读取其他网站的 Cookie。请先在新标签页登录，再把该网站的 Cookie 粘贴到这里：可以是开发者工具里请求头的 Cookie，也可以是 Cookie 扩展导出的 JSON。',
+			'web.cookieOpenSite' => '打开登录网页',
+			'web.cookiePaste' => '粘贴 Cookie',
+			'web.cookieInvalid' => '没有识别到这个网站的 Cookie',
 			'update.newVersion' => '发现新版本',
 			'update.snoozeWeek' => '一周内不再提醒',
 			'update.snoozeWeekSuccess' => '已设置：一周内不再提醒',

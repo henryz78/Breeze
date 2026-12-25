@@ -5,6 +5,7 @@ import 'package:zephyr/page/comic_list/models/comic_list_scene.dart';
 import 'package:zephyr/page/search/cubit/search_cubit.dart';
 import 'package:zephyr/page/search_result/bloc/search_bloc.dart';
 import 'package:zephyr/util/json/json_value.dart';
+import 'package:zephyr/util/system/open_web_page.dart';
 
 Future<void> handleComicInfoAction(
   BuildContext context,
@@ -44,7 +45,7 @@ Future<void> handleComicInfoAction(
       return;
     }
 
-    context.pushRoute(WebViewRoute(info: [title, url]));
+    openWebPage(context, title: title, url: url);
 
     return;
   }

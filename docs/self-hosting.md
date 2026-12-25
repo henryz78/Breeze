@@ -1,0 +1,114 @@
+# 自托管 Web 端
+
+在 NAS、小主机或服务器上运行一个容器，用浏览器访问完整的 Breeze：插件、收藏、历史、
+下载、同步等都由服务端完成，换设备打开看到的是同一份数据。一个实例只有一个用户，用密码登录。
+
+## 用 Docker 部署
+
+```bash
+git clone https://github.com/breeze-project-org/Breeze.git
+cd Breeze
+docker compose up -d --build
+```
+
+首次构建要下载 Flutter SDK 并编译前后端，耗时较长，建议预留 4 GB 内存和 15 GB 磁盘。
+
+打开 `http://<服务器地址>:8080`，第一次访问会要求设置密码（至少 8 位）。**请部署后马上设置**：
+设置之前，任何能访问这个端口的人都可以抢先设置。也可以在 `docker-compose.yml` 里用
+`BREEZE_PASSWORD` 指定密码，这时网页上不能修改密码。
+
+插件不预装，与 App 一致，登录后在「发现 → 插件商店」安装。
+
+### 更新
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+数据库会自动升级。更新前建议先备份数据。
+
+### 数据与备份
+
+数据都在容器的 `/data`（`docker-compose.yml` 里的 `breeze_data` 卷）：
+
+| 路径 | 内容 |
+|------|------|
+| `breeze.sqlite3` | 收藏、历史、插件、设置 |
+| `downloads/` | 已下载与导入的漫画 |
+| `files/` | 自定义字体等 |
+| `auth.json` | 登录密码的哈希与登录状态 |
+| `cache/`、`temp/` | 图片缓存与临时文件，可以随时删除 |
+
+「设置 → 存储 → 数据备份」导出的备份与 App 通用，可以在两边互相导入。
+
+想把数据放到指定目录时，把卷改成 `- /你的目录:/data`。容器以 UID 1000 运行，
+需要先执行 `chown -R 1000:1000 /你的目录`。
+
+### 忘记密码
+
+删除 `auth.json` 后重启，再打开网页重新设置：
+
+```bash
+docker compose exec breeze rm /data/auth.json
+docker compose restart
+```
+
+## 从外网访问
+
+请放在 HTTPS 反向代理后面，不要直接把 8080 端口暴露到公网。HTTPS 下浏览器才会启用多线程渲染，
+滚动更流畅。反向代理需要支持 WebSocket，并且不能限制上传大小（导入漫画与恢复备份会上传大文件）。
+
+Caddy：
+
+```caddyfile
+breeze.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+Nginx：
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_read_timeout 1h;
+    client_max_body_size 0;
+    proxy_request_buffering off;
+}
+```
+
+只支持部署在域名根路径，不支持 `https://example.com/breeze/` 这样的子路径。
+
+服务端会替插件访问网络，默认允许访问内网地址（局域网 WebDAV、Komga 等需要）。
+只安装你信任的插件；不需要时可以在「设置 → 网络」里关闭。
+
+## 与 App 的差别
+
+浏览器做不到、或需要换一种方式的功能：
+
+- **网页登录**：浏览器读不到其他网站的 Cookie。需要网页登录的插件会让你在新标签页登录，
+  再把 Cookie 粘贴回来。
+- **图片超分**：依赖设备上的原生库，网页端不可用。
+- **系统通知**：追更结果只在页面内提示。
+- **音量键翻页、应用锁、屏幕亮度** 等依赖系统权限的功能不可用。
+
+## 不用 Docker
+
+```bash
+# Web 端：需要 Flutter 3.50.0、Python 3 与 brotli
+python3 script/web/fetch_fonts.py /tmp/breeze-fonts
+flutter build web --wasm --release --no-web-resources-cdn
+script/web/package.sh build/web /tmp/breeze-fonts
+
+# 服务端：需要 Rust 与 Clang
+cargo build --release --manifest-path rust/Cargo.toml -p breeze-server
+rust/target/release/breeze-server --data-dir ./breeze_data --web-dir build/web
+```
+
+全部参数与接口见 [`rust/breeze-server/README.md`](../rust/breeze-server/README.md)。

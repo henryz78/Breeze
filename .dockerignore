@@ -1,0 +1,21 @@
+# 只放行镜像构建用到的内容。
+*
+!.env.proxy
+!asset
+!lib
+!packages
+!pubspec.lock
+!pubspec.yaml
+!rust
+!script/web
+!slang.yaml
+!third_party
+!web
+**/.dart_tool
+**/build
+**/node_modules
+**/target
+**/__pycache__
+rust/assets
+rust/breeze-core/assets
+web/fonts

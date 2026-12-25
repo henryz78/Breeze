@@ -205,6 +205,8 @@ async fn web_files_are_public_and_unknown_paths_open_the_app() {
     std::fs::create_dir_all(&web).unwrap();
     std::fs::write(web.join("index.html"), "<html>breeze</html>").unwrap();
     std::fs::write(web.join("main.wasm"), "raw").unwrap();
+    std::fs::create_dir_all(web.join("fonts/noto/v1")).unwrap();
+    std::fs::write(web.join("fonts/noto/v1/a.woff2"), "font").unwrap();
     std::fs::write(web.join("main.wasm.br"), "compressed").unwrap();
     config.web_dir = Some(web);
     let router = app(AppState::new(config).unwrap());
@@ -224,6 +226,18 @@ async fn web_files_are_public_and_unknown_paths_open_the_app() {
     let since = [("if-modified-since", modified)];
     let cached = send(&router, Method::GET, "/main.wasm", &since, Value::Null).await;
     assert_eq!(cached.status, StatusCode::NOT_MODIFIED);
+    // 字体可以一直缓存；没有的字体要如实返回 404，不能给出首页。
+    let font = common::get(&router, "/fonts/noto/v1/a.woff2").await;
+    assert_eq!(font.text(), "font");
+    assert!(
+        font.headers["cache-control"]
+            .to_str()
+            .unwrap()
+            .contains("immutable")
+    );
+    let missing = common::get(&router, "/fonts/available").await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
+    assert_eq!(missing.headers["cache-control"], "no-store");
     // 接口不会落到首页，也不能跳出静态目录。
     let api = common::get(&router, "/api/v1/plugins").await;
     assert_eq!(api.status, StatusCode::UNAUTHORIZED);

@@ -428,7 +428,6 @@
     "clientModeLocalDesc": "数据与插件都在本机运行，无需服务器",
     "clientModeServerDesc": "数据与插件执行在 breeze-server，便于多端共享",
     "clientModeCurrent": "当前：$mode",
-    "clientModeWebForced": "浏览器端固定使用服务端模式，无法切换到纯本地",
     "clientModeRestartTitle": "需要重启",
     "clientModeRestartBody": "运行模式已保存，重启应用后生效。",
     "clientModeRestartNow": "立即重启",
@@ -1668,9 +1667,12 @@
   "web": {
     "nativeOnly": "当前平台不支持",
     "nativeOnlyMessage": "$feature 仅在原生客户端提供，Web 端已省略该能力",
-    "localFileUnsupported": "浏览器无法访问本地文件系统",
     "uploading": "正在上传，请稍候",
-    "uploadFailed": "上传失败（HTTP $status）"
+    "uploadFailed": "上传失败（HTTP $status）",
+    "cookieHint": "网页无法读取其他网站的 Cookie。请先在新标签页登录，再把该网站的 Cookie 粘贴到这里：可以是开发者工具里请求头的 Cookie，也可以是 Cookie 扩展导出的 JSON。",
+    "cookieOpenSite": "打开登录网页",
+    "cookiePaste": "粘贴 Cookie",
+    "cookieInvalid": "没有识别到这个网站的 Cookie"
   },
   "update": {
     "newVersion": "发现新版本",

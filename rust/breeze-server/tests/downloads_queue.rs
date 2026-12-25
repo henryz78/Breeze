@@ -208,6 +208,20 @@ async fn chapter_task_is_saved_in_the_app_format() {
     assert_eq!(common::get(&router, &uri).await.status, StatusCode::OK);
     assert_eq!(source.hits("/ok/1.png"), 1);
 
+    // 离线阅读靠它提前排版；没下载过的图返回 null，顺序与请求一致。
+    let page = |path: &str| {
+        json!({
+            "path": path, "comicId": COMIC, "chapterId": "77", "storageChapterId": "Gallery",
+        })
+    };
+    let sizes = common::post(
+        &router,
+        &format!("/api/v1/plugins/{uuid}/image/sizes"),
+        json!({ "items": [page("missing/2.png"), page("ok/1.png")] }),
+    )
+    .await;
+    assert_eq!(sizes.json(), json!({ "sizes": [null, [1, 1]] }));
+
     // 「整本」下载接口会补上剩下的章节。
     let created = common::post(
         &router,
