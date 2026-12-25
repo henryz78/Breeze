@@ -450,7 +450,7 @@ impl SyncService {
                             if changed.is_err() || *shutdown.borrow() { break; }
                         }
                         event = events.recv() => {
-                            if is_settings_change(event) { continue; }
+                            if is_settings_change(&event) { continue; }
                         }
                     }
                     continue;
@@ -475,7 +475,7 @@ impl SyncService {
                     }
                     event = events.recv() => {
                         // `UserSetting` 变了就重新排期，其它表变更忽略。
-                        if is_settings_change(event) {
+                        if is_settings_change(&event) {
                             rearm = true;
                             break;
                         }
@@ -495,7 +495,7 @@ impl SyncService {
     }
 }
 
-fn is_settings_change(event: Result<ServerEvent, RecvError>) -> bool {
+pub(crate) fn is_settings_change(event: &Result<ServerEvent, RecvError>) -> bool {
     match event {
         Ok(event) => {
             if event.kind != "db.change" {

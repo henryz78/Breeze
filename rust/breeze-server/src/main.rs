@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 use breeze_server::config::{Config, ParsedArgs, USAGE};
-use breeze_server::services::storage;
+use breeze_server::services::{log_forward, storage};
 use breeze_server::{AppState, app};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -37,6 +37,7 @@ async fn main() -> Result<()> {
         sync_service.scheduler_loop(shutdown_rx).await;
     });
     let cache_cleaner = tokio::spawn(clean_cache_periodically(state.clone()));
+    let log_forward = tokio::spawn(log_forward::follow_setting(state.clone()));
     warn_about_auth(&state);
     let router = app(state);
 
@@ -61,6 +62,7 @@ async fn main() -> Result<()> {
     let _ = shutdown_tx.send(true);
     scheduler.abort();
     cache_cleaner.abort();
+    log_forward.abort();
     Ok(())
 }
 

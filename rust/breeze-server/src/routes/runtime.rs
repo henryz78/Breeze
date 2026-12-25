@@ -8,6 +8,7 @@
 //! DoH / TLS 设置。
 
 use axum::Json;
+use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use breeze_core::qjs::{self, HeadlessClientInfo};
@@ -151,6 +152,30 @@ pub fn apply_persisted_client_info(db: &Db) {
     }
 }
 
+/// `POST /api/v1/runtime/decompress`
+///
+/// 解压 brotli 数据（本地安装 `.cjs.br` 插件）；浏览器没有可用的解码接口。
+pub async fn decompress(body: Bytes) -> ApiResult<Vec<u8>> {
+    breeze_core::compressed::compressed::decompress_extreme(body.to_vec())
+        .await
+        .map_err(|error| ApiError::bad_request(format!("{error:#}")))
+}
+
+/// 网页端的一条日志。
+#[derive(Debug, Deserialize)]
+pub struct LogLine {
+    level: String,
+    message: String,
+}
+
+/// `POST /api/v1/runtime/log`
+///
+/// 把网页端日志转发到设置里的「日志转发地址」；由服务端发送，避免跨域限制。
+pub async fn forward_log(Json(line): Json<LogLine>) -> StatusCode {
+    rquickjs_playground::forward_log_line(line.level, line.message);
+    StatusCode::NO_CONTENT
+}
+
 fn current_network() -> NetworkConfig {
     let config = rquickjs_playground::current_http_client_config();
     NetworkConfig {
@@ -221,6 +246,16 @@ mod tests {
         let decoded: NetworkConfig = serde_json::from_value(value).unwrap();
         assert_eq!(decoded.allow_private_network, config.allow_private_network);
         assert_eq!(decoded.requests_blocked, config.requests_blocked);
+    }
+
+    #[tokio::test]
+    async fn decompress_restores_brotli_and_rejects_garbage() {
+        let script = "module.exports = {};".as_bytes().to_vec();
+        let packed = breeze_core::compressed::compressed::compress_extreme(script.clone())
+            .await
+            .unwrap();
+        assert_eq!(decompress(packed.into()).await.unwrap(), script);
+        assert!(decompress(Bytes::from_static(b"not brotli")).await.is_err());
     }
 
     #[test]

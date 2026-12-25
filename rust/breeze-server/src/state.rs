@@ -106,9 +106,11 @@ fn init_qjs_host() -> Result<()> {
 
 fn register_qjs_host() -> Result<(), String> {
     // 服务端常见部署是局域网 / 容器内访问，默认放行内网地址，
-    // 与 App 的 `init_app()` 行为一致。
+    // 与 App 的 `init_app()` 行为一致。TLS 证书校验保持开启，可在设置里关闭。
     let mut http_config = rquickjs_playground::current_http_client_config();
     http_config.allow_private_network = true;
+    // App 默认不启用 DoH。
+    http_config.doh_enabled = false;
     rquickjs_playground::configure_http_client(http_config)
         .map_err(|error| format!("failed to configure HTTP client: {error}"))?;
 

@@ -5,7 +5,7 @@
 
 use axum::Json;
 use axum::extract::State;
-use breeze_core::sync::{SyncMode, SyncOverrides, is_decryption_error};
+use breeze_core::sync::{SyncConfig, SyncMode, SyncOverrides, is_decryption_error};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -25,6 +25,9 @@ pub struct RunRequest {
     /// 本次是否同步插件（覆盖服务端保存的开关）。
     #[serde(default)]
     sync_plugins: Option<bool>,
+    /// 仅 `test`：测试这份还没保存的配置，缺省测试已保存的配置。
+    #[serde(default)]
+    sync_setting: Option<Value>,
 }
 
 /// `GET /api/v1/sync/status`
@@ -54,7 +57,14 @@ pub async fn run(
     };
 
     if matches!(mode, SyncMode::Test) {
-        state.sync.test_connection().await.map_err(map_sync_error)?;
+        match request.sync_setting {
+            Some(setting) => {
+                let config = SyncConfig::from_setting_json(&json!({ "syncSetting": setting }));
+                breeze_core::sync::test_connection(&config).await
+            }
+            None => state.sync.test_connection().await,
+        }
+        .map_err(map_sync_error)?;
         let status = state.sync.status().map_err(ApiError::internal)?;
         return Ok(Json(json!({
             "status": status,

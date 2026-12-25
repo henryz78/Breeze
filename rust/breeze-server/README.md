@@ -76,6 +76,8 @@ Web 端没有本地数据库、文件系统与插件运行时，下面几组接�
 | GET/PUT | `/api/v1/files/content` | 读写文件内容 |
 | POST | `/api/v1/plugins/{uuid}/image/sizes` | 批量读取已存在服务端的图片尺寸 |
 | PUT | `/api/v1/runtime/client-info` | 上报客户端版本、语言与时区，供插件读取 |
+| POST | `/api/v1/runtime/decompress` | 解压 brotli 数据（本地安装 `.cjs.br` 插件） |
+| POST | `/api/v1/runtime/log` | 把网页端日志 `{level, message}` 转发到设置里的日志转发地址 |
 
 文件接口只能访问三个虚拟目录：`/downloads`、`/files`（长期文件，如字体）和 `/cache`（临时文件），
 不会暴露服务器上的真实路径。
@@ -238,7 +240,7 @@ worker 串行执行：
 
 `mode` 取 `auto`（下拉 → 合并 → 上传，缺省）/ `upload`（本地覆盖云端，设置与插件仍合并）/
 `forceUpload`（跳过解密预检，直接以服务端为准覆盖云端）/ `download`（只下拉合并）/
-`test`（只做连接测试，不改状态）。`syncSettings` / `syncPlugins` 是针对本次调用的覆盖，
+`test`（只做连接测试，不改状态；可用 `syncSetting` 传入还没保存的配置）。`syncSettings` / `syncPlugins` 是针对本次调用的覆盖，
 不传则用 `UserSetting.globalSettingData.syncSetting` 里保存的开关。
 
 ```json

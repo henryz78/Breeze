@@ -86,6 +86,8 @@ pub fn router(state: AppState) -> Router {
             get(runtime::get_network).put(runtime::put_network),
         )
         .route("/api/v1/runtime/client-info", put(runtime::put_client_info))
+        .route("/api/v1/runtime/decompress", post(runtime::decompress))
+        .route("/api/v1/runtime/log", post(runtime::forward_log))
         // 下载库
         .route("/api/v1/downloads/comics", get(downloads::list_comics))
         .route(

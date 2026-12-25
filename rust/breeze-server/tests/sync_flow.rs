@@ -304,6 +304,25 @@ async fn test_mode_does_not_touch_the_cloud() {
 }
 
 #[tokio::test]
+async fn test_mode_accepts_an_unsaved_setting() {
+    let cloud = spawn_webdav().await;
+    let app_state = state_titled("sync_test_unsaved");
+    let router = breeze_server::app(app_state.clone());
+    let test = |setting: Value| json!({ "mode": "test", "syncSetting": setting["syncSetting"] });
+
+    let unsaved = webdav_global(&cloud.base_url, "key");
+    let response = post(&router, "/api/v1/sync/run", test(unsaved)).await;
+    assert!(response.status.is_success(), "{}", response.text());
+
+    let unreachable = webdav_global("http://127.0.0.1:1", "key");
+    let response = post(&router, "/api/v1/sync/run", test(unreachable)).await;
+    assert!(!response.status.is_success(), "连不上时必须报错");
+
+    let status = get(&router, "/api/v1/sync/status").await;
+    assert_eq!(status.json()["status"]["configured"], json!(false));
+}
+
+#[tokio::test]
 async fn concurrent_runs_are_rejected_with_a_reason() {
     let cloud = spawn_webdav().await;
     let app_state = state_titled("sync_concurrent");
