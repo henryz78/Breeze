@@ -9,8 +9,8 @@ mod common;
 use std::sync::Mutex;
 
 use axum::http::Method;
+use breeze_server::app;
 use breeze_server::state::AppState;
-use breeze_server::{Config, app};
 use serde_json::json;
 
 /// 本文件内串行执行：全局 HTTP 配置是进程共享的。
@@ -48,7 +48,7 @@ async fn put_applies_and_get_reports_live_config() {
     let _guard = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
     reset_network();
     let dir = temp_dir("apply");
-    let state = AppState::new(Config::new("127.0.0.1", 0, dir.clone())).expect("build state");
+    let state = AppState::new(common::config(dir.clone())).expect("build state");
     let router = app(state);
 
     let response = common::call(
@@ -95,7 +95,7 @@ async fn persisted_config_survives_state_reopen() {
     let dir = temp_dir("persist");
 
     {
-        let state = AppState::new(Config::new("127.0.0.1", 0, dir.clone())).expect("build state");
+        let state = AppState::new(common::config(dir.clone())).expect("build state");
         let router = app(state);
         let response = common::call(
             &router,
@@ -121,7 +121,7 @@ async fn persisted_config_survives_state_reopen() {
     reset_network();
     assert!(!rquickjs_playground::current_http_client_config().use_socks5_proxy);
 
-    let state = AppState::new(Config::new("127.0.0.1", 0, dir.clone())).expect("reopen state");
+    let state = AppState::new(common::config(dir.clone())).expect("reopen state");
     let live = rquickjs_playground::current_http_client_config();
     assert!(live.use_socks5_proxy, "socks5 proxy should be restored");
     assert_eq!(live.socks5_proxy.as_deref(), Some("127.0.0.1:1080"));

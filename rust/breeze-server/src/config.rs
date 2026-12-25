@@ -29,6 +29,12 @@ pub struct Config {
     pub host: String,
     pub port: u16,
     pub data_dir: PathBuf,
+    /// Web 端静态文件目录；为空时只提供 API。
+    pub web_dir: Option<PathBuf>,
+    /// 登录密码；为空时在网页上首次设置。只能用环境变量传，避免出现在进程列表里。
+    pub password: Option<String>,
+    /// 关闭登录（仅适合前面已有其它认证的部署）。
+    pub auth_disabled: bool,
 }
 
 /// 参数解析结果。
@@ -44,6 +50,9 @@ impl Default for Config {
             host: DEFAULT_HOST.to_string(),
             port: DEFAULT_PORT,
             data_dir: PathBuf::from(DEFAULT_DATA_DIR),
+            web_dir: None,
+            password: None,
+            auth_disabled: false,
         }
     }
 }
@@ -54,6 +63,7 @@ impl Config {
             host: host.into(),
             port,
             data_dir: data_dir.into(),
+            ..Self::default()
         }
     }
 
@@ -74,6 +84,17 @@ impl Config {
             if !dir.trim().is_empty() {
                 config.data_dir = PathBuf::from(dir.trim());
             }
+        }
+        if let Ok(dir) = std::env::var("BREEZE_WEB_DIR") {
+            if !dir.trim().is_empty() {
+                config.web_dir = Some(PathBuf::from(dir.trim()));
+            }
+        }
+        config.password = std::env::var("BREEZE_PASSWORD")
+            .ok()
+            .filter(|password| !password.is_empty());
+        if let Ok(flag) = std::env::var("BREEZE_NO_AUTH") {
+            config.auth_disabled = matches!(flag.trim(), "1" | "true" | "yes");
         }
         Ok(config)
     }
@@ -96,6 +117,13 @@ impl Config {
                 }
                 "--data-dir" => {
                     config.data_dir = PathBuf::from(next_value(&mut iter, "--data-dir")?);
+                }
+                "--web-dir" => {
+                    config.web_dir = Some(PathBuf::from(next_value(&mut iter, "--web-dir")?));
+                }
+                "--no-auth" => config.auth_disabled = true,
+                other if other.starts_with("--web-dir=") => {
+                    config.web_dir = Some(PathBuf::from(&other["--web-dir=".len()..]));
                 }
                 other if other.starts_with("--host=") => {
                     config.host = other["--host=".len()..].to_string();
@@ -173,7 +201,7 @@ fn parse_port(raw: &str) -> Result<u16> {
 }
 
 pub const USAGE: &str = "\
-breeze-server - Breeze 单用户后端服务（无鉴权）
+breeze-server - Breeze 单用户后端服务与 Web 端
 
 USAGE:
     breeze-server [OPTIONS]
@@ -182,7 +210,11 @@ OPTIONS:
     --host <HOST>         监听地址，默认 0.0.0.0      [env: BREEZE_HOST]
     --port <PORT>         监听端口，默认 8080        [env: BREEZE_PORT]
     --data-dir <PATH>     数据目录，默认 ./breeze_data [env: BREEZE_DATA_DIR]
+    --web-dir <PATH>      Web 端静态文件目录，不填则只提供 API [env: BREEZE_WEB_DIR]
+    --no-auth             关闭登录，仅适合前面已有其它认证的部署 [env: BREEZE_NO_AUTH=1]
     -h, --help            打印本帮助
+
+环境变量 BREEZE_PASSWORD 可指定登录密码（至少 8 位）；不设置时在网页上首次访问时设置。
 ";
 
 #[cfg(test)]

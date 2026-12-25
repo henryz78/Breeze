@@ -42,6 +42,14 @@ impl ApiResponse {
     }
 }
 
+/// 关闭登录的配置：绝大多数用例只关心业务行为，登录由 `tests/auth.rs` 覆盖。
+pub fn config(data_dir: impl Into<std::path::PathBuf>) -> Config {
+    Config {
+        auth_disabled: true,
+        ..Config::new("127.0.0.1", 0, data_dir)
+    }
+}
+
 /// 构造一个临时数据目录的状态（每个测试独立）。
 pub fn state() -> AppState {
     let sequence = SEQ.fetch_add(1, Ordering::SeqCst);
@@ -52,7 +60,7 @@ pub fn state() -> AppState {
     ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    AppState::new(Config::new("127.0.0.1", 0, dir)).expect("build state")
+    AppState::new(config(dir)).expect("build state")
 }
 
 /// 在应用内发一次请求（不经过网络）。

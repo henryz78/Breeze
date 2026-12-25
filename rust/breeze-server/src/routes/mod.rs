@@ -1,21 +1,12 @@
 //! 路由装配。
 //!
-//! 注：因精力问题，`breeze-server` 与 Web / C/S 模式目前暂停推进，现有代码暂作保留。
+//! 业务端点都在 `/api/v1` 下，统一经过 [`auth::guard`]：除健康检查与登录接口外
+//! 都要求登录，并拒绝其它网站的页面发起的请求（含 WebSocket 握手）。网页与接口
+//! 同源，因此不需要也不开放 CORS。
 //!
-//! 所有业务端点都在 `/api/v1` 下。这是单用户、无鉴权的本地/局域网服务，
-//! 浏览器 Web 瘦客户端（WASM）与它是跨源的，因此 CORS 策略是「来源放开、
-//! 不携带凭据」：
-//!
-//! - `Access-Control-Allow-Origin: *`：任何来源都能直连，但没有凭据，
-//!   所以也不能开 `allow_credentials`（`*` 与凭据互斥）；
-//! - 预检 `OPTIONS` 由 `CorsLayer` 直接短路返回成功（不进路由匹配），
-//!   因此 404 / 405 路径上的预检同样能通过；
-//! - `Access-Control-Expose-Headers` 暴露 `ETag`（资产缓存 / 304）与
-//!   `Content-Disposition`（导出文件名），否则浏览器里读不到这两个头。
-//!
-//! WebSocket 升级（`/api/v1/ws`）不做同源校验：浏览器不按 CORS 规则检查 WS
-//! 握手，服务端也没有 Origin 白名单（与「可信局域网、无鉴权」的定位一致）。
+//! 其余路径交给 [`web`] 返回 Web 端静态文件。
 
+pub mod auth;
 pub mod backup;
 pub mod db_rpc;
 mod db_rpc_table;
@@ -28,23 +19,21 @@ pub mod runtime;
 pub mod storage;
 pub mod sync;
 pub mod userdata;
-
-use std::time::Duration;
+pub mod web;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
-use axum::http::{Method, header};
-use axum::routing::{delete, get, patch, post};
+use axum::http::{HeaderValue, header};
+use axum::middleware::from_fn_with_state;
+use axum::routing::{any, delete, get, patch, post};
 use serde_json::json;
-use tower_http::cors::{AllowHeaders, Any, CorsLayer};
+use tower_http::compression::CompressionLayer;
+use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Predicate};
+use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 
+use crate::error::ApiError;
 use crate::state::AppState;
-
-/// 预检结果缓存时长（Chrome 的上限是 2 小时）。
-///
-/// 不设的话每个 JSON `POST`/`PUT`/`DELETE` 前面都要多一次预检往返。
-const PREFLIGHT_MAX_AGE: Duration = Duration::from_secs(2 * 60 * 60);
 
 /// 请求体上限：备份导入会整体上传全库 JSON，留足余量。
 const MAX_BODY_BYTES: usize = 512 * 1024 * 1024;
@@ -53,6 +42,12 @@ const MAX_BODY_BYTES: usize = 512 * 1024 * 1024;
 pub fn router(state: AppState) -> Router {
     let api = Router::new()
         .route("/api/v1/health", get(health::health))
+        // 登录
+        .route("/api/v1/auth/status", get(auth::status))
+        .route("/api/v1/auth/setup", post(auth::setup))
+        .route("/api/v1/auth/login", post(auth::login))
+        .route("/api/v1/auth/logout", post(auth::logout))
+        .route("/api/v1/auth/password", post(auth::change_password))
         // 插件与在线代理
         .route("/api/v1/plugins", get(plugins::list))
         .route("/api/v1/plugins/install", post(plugins::install))
@@ -141,37 +136,40 @@ pub fn router(state: AppState) -> Router {
                 .delete(userdata::delete),
         );
 
-    api.with_state(state)
+    let api = api
+        .route("/api/{*path}", any(unknown_endpoint))
         // 插件 bundle 与备份都可能超过 axum 默认的 2MB。
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
-        .layer(cors())
+        .layer(from_fn_with_state(state.clone(), auth::guard))
+        .layer(json_compression());
+    let web = state.config.web_dir.as_deref().map(web::router);
+    let router = match web {
+        Some(web) => api.with_state(state).merge(web),
+        None => api.with_state(state),
+    };
+    router
+        .layer(SetResponseHeaderLayer::overriding(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        ))
         .layer(TraceLayer::new_for_http())
+}
+
+async fn unknown_endpoint() -> ApiError {
+    ApiError::not_found("unknown endpoint")
+}
+
+/// 压缩 JSON 响应；图片、压缩包等二进制内容已经压缩过，跳过。
+fn json_compression() -> CompressionLayer<impl Predicate + Clone> {
+    CompressionLayer::new().compress_when(
+        DefaultPredicate::new()
+            .and(NotForContentType::const_new("application/octet-stream"))
+            .and(NotForContentType::const_new("application/zip"))
+            .and(NotForContentType::const_new("application/vnd")),
+    )
 }
 
 /// 表清单（便于 Web 客户端自省）。
 async fn collections() -> axum::Json<serde_json::Value> {
     axum::Json(json!({ "collections": userdata::collections() }))
-}
-
-fn cors() -> CorsLayer {
-    CorsLayer::new()
-        // 来源放开：服务端没有账号体系，浏览器也不会带凭据（`*` 与凭据互斥）。
-        .allow_origin(Any)
-        // 方法显式列举：`Access-Control-Allow-Methods: *` 在部分 WebView /
-        // 旧 Safari 上不被当作通配符，列举值对所有浏览器都有效。
-        .allow_methods([
-            Method::GET,
-            Method::HEAD,
-            Method::POST,
-            Method::PUT,
-            Method::PATCH,
-            Method::DELETE,
-        ])
-        // 请求头按浏览器的 `Access-Control-Request-Headers` 回显：客户端可以
-        // 自带 `Content-Type` / `If-None-Match` 等头，服务端不必维护白名单。
-        .allow_headers(AllowHeaders::mirror_request())
-        // 浏览器默认只把 CORS 安全名单内的响应头交给 JS；`ETag` 与
-        // `Content-Disposition` 必须显式暴露，否则 Web 侧的资产缓存与导出文件名都拿不到。
-        .expose_headers([header::ETAG, header::CONTENT_DISPOSITION])
-        .max_age(PREFLIGHT_MAX_AGE)
 }

@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::http::HeaderMap;
 use axum::response::Response;
 use serde::Deserialize;
 use serde_json::json;
@@ -30,8 +31,12 @@ use crate::state::AppState;
 /// - `{"type": "ping"}` → 回复 `pong`；
 /// - `{"type": "subscribe", "kinds": ["download.progress", ...]}` → 按事件类型过滤
 ///   （传空数组或包含 `"*"` 恢复订阅全部事件）。
-pub async fn ws(ws: WebSocketUpgrade, State(state): State<AppState>) -> Response {
-    ws.on_upgrade(move |socket| handle_socket(socket, state))
+pub async fn ws(
+    ws: WebSocketUpgrade,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    ws.on_upgrade(move |socket| handle_socket(socket, state, headers))
 }
 
 #[derive(Debug, Deserialize)]
@@ -44,7 +49,8 @@ enum ClientMessage {
     },
 }
 
-async fn handle_socket(mut socket: WebSocket, state: AppState) {
+async fn handle_socket(mut socket: WebSocket, state: AppState, headers: HeaderMap) {
+    let mut revoked = state.auth.subscribe_revoked();
     let mut receiver = state.events.subscribe();
     let hello = ServerEvent {
         kind: "hello".to_string(),
@@ -71,6 +77,12 @@ async fn handle_socket(mut socket: WebSocket, state: AppState) {
                     }
                     Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
                     Some(Ok(_)) => {}
+                }
+            }
+            // 退出登录或改了密码：失效会话的连接立即断开。
+            Ok(()) = revoked.changed() => {
+                if !state.auth.is_authorized(&headers) {
+                    break;
                 }
             }
             broadcast_msg = receiver.recv() => {

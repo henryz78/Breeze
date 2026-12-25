@@ -11,6 +11,7 @@ use crate::db::Db;
 use crate::db::plugins;
 use crate::events::EventBus;
 use crate::routes::db_rpc::RpcTransactions;
+use crate::services::auth::AuthService;
 use crate::services::download_worker::DownloadService;
 use crate::services::image_store::ImageStore;
 use crate::services::plugin_runtime::PluginService;
@@ -28,6 +29,7 @@ pub struct AppState {
     pub downloads: Arc<DownloadService>,
     pub sync: Arc<SyncService>,
     pub events: Arc<EventBus>,
+    pub auth: Arc<AuthService>,
     pub started_at: Instant,
 }
 
@@ -65,7 +67,10 @@ impl AppState {
         // 云同步服务持有服务端设备 ID 与单飞锁；构造时会把 ID 落到 app_meta。
         let sync = Arc::new(SyncService::new((*db).clone(), Arc::clone(&events))?);
 
+        let auth = Arc::new(AuthService::new(&config)?);
+
         Ok(Self {
+            auth,
             config: Arc::new(config),
             db,
             db_transactions: RpcTransactions::default(),

@@ -8,10 +8,16 @@
 //! 下载资产（`<data-dir>/downloads`）与 SQLite 数据库文件一律不动。
 
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use anyhow::{Context, Result};
 
 use crate::config::Config;
+use crate::services::sync_service::load_global_setting;
+use crate::state::AppState;
+
+/// 与 App 的 `cacheSizeLimit` 默认值一致。
+const DEFAULT_CACHE_LIMIT: u64 = 1024 * 1024 * 1024;
 
 /// 服务端存储占用。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -47,6 +53,67 @@ pub async fn clear_cache(config: Config) -> Result<CacheClearResult> {
     tokio::task::spawn_blocking(move || clear_cache_blocking(&config))
         .await
         .context("缓存清理任务失败")?
+}
+
+/// 缓存超过用户设置的上限时，从最旧的文件开始删到上限的八成。
+pub async fn enforce_cache_limit(state: &AppState) -> Result<()> {
+    let settings = load_global_setting(&state.db)?;
+    let cache = &settings["cacheSetting"];
+    if cache["autoCleanCache"] == serde_json::json!(false) {
+        return Ok(());
+    }
+    let limit = cache["cacheSizeLimit"]
+        .as_u64()
+        .unwrap_or(DEFAULT_CACHE_LIMIT);
+    let root = state.config.cache_root();
+    let cleared = tokio::task::spawn_blocking(move || trim_dir(&root, limit))
+        .await
+        .context("缓存清理任务失败")??;
+    if cleared > 0 {
+        tracing::info!("cleaned {cleared} bytes of cache");
+    }
+    Ok(())
+}
+
+/// 目录占用达到 `limit` 时按修改时间从旧到新删除，返回释放的字节数。
+fn trim_dir(root: &Path, limit: u64) -> Result<u64> {
+    let mut files = Vec::new();
+    collect_files(root, &mut files)?;
+    let mut total: u64 = files.iter().map(|(_, size, _)| size).sum();
+    if total < limit {
+        return Ok(0);
+    }
+    let target = limit / 10 * 8;
+    files.sort_by_key(|(modified, _, _)| *modified);
+    let mut cleared = 0;
+    for (_, size, path) in files {
+        if total <= target {
+            break;
+        }
+        if std::fs::remove_file(&path).is_ok() {
+            total -= size;
+            cleared += size;
+        }
+    }
+    Ok(cleared)
+}
+
+fn collect_files(root: &Path, files: &mut Vec<(SystemTime, u64, PathBuf)>) -> Result<()> {
+    let entries =
+        std::fs::read_dir(root).with_context(|| format!("读取目录失败: {}", root.display()))?;
+    for entry in entries.flatten() {
+        // 不跟随符号链接；读取期间被删掉的文件直接跳过。
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        if metadata.is_dir() {
+            collect_files(&entry.path(), files)?;
+        } else if metadata.is_file() {
+            let modified = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+            files.push((modified, metadata.len(), entry.path()));
+        }
+    }
+    Ok(())
 }
 
 fn stats_blocking(config: &Config) -> Result<StorageStats> {
@@ -184,6 +251,26 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         Config::new("127.0.0.1", 0, dir)
+    }
+
+    #[test]
+    fn trimming_removes_the_oldest_files_first() {
+        let config = temp_config("trim");
+        config.ensure_data_dirs().unwrap();
+        let root = config.cache_root();
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        for (index, name) in ["old", "sub/mid", "new"].iter().enumerate() {
+            let file = std::fs::File::create(root.join(name)).unwrap();
+            file.set_len(100).unwrap();
+            file.set_modified(
+                SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(index as u64),
+            )
+            .unwrap();
+        }
+        assert_eq!(trim_dir(&root, 301).unwrap(), 0);
+        assert_eq!(trim_dir(&root, 260).unwrap(), 100);
+        assert!(!root.join("old").exists());
+        assert!(root.join("sub/mid").exists() && root.join("new").exists());
     }
 
     #[tokio::test]

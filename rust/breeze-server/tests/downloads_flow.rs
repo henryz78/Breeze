@@ -128,8 +128,6 @@ async fn download_task_end_to_end_asset_and_export() {
     let revalidated = common::get(&router, &format!("{asset_url}&etag={encoded_etag}")).await;
     assert_eq!(revalidated.status, StatusCode::NOT_MODIFIED);
     assert!(revalidated.body.is_empty());
-    // 304 少 CORS 头的话，浏览器会把整次重验证当成跨域失败。
-    assert_eq!(revalidated.headers["access-control-allow-origin"], "*");
 
     // 7) 路径穿越：hashed 布局下找不到文件，且不会越出根目录
     for evil in [

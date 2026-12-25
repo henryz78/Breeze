@@ -1,12 +1,16 @@
 //! `breeze-server` 二进制入口。
-//!
-//! 注：因精力问题，服务端与 Web / C/S 模式目前暂停推进，现有代码暂作保留。
 
 use anyhow::Result;
 use breeze_server::config::{Config, ParsedArgs, USAGE};
+use breeze_server::services::storage;
 use breeze_server::{AppState, app};
+use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 use tracing_subscriber::EnvFilter;
+
+/// 收到退出信号后，等待进行中的请求完成的最长时间。
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -32,17 +36,51 @@ async fn main() -> Result<()> {
     let scheduler = tokio::spawn(async move {
         sync_service.scheduler_loop(shutdown_rx).await;
     });
+    let cache_cleaner = tokio::spawn(clean_cache_periodically(state.clone()));
+    warn_about_auth(&state);
     let router = app(state);
 
     let listener = tokio::net::TcpListener::bind(address).await?;
     tracing::info!("listening on http://{address}");
 
-    axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    // 登录限速需要知道客户端地址。
+    let service = router.into_make_service_with_connect_info::<SocketAddr>();
+    let (stopping_tx, stopping) = tokio::sync::oneshot::channel::<()>();
+    let server = axum::serve(listener, service).with_graceful_shutdown(async move {
+        shutdown_signal().await;
+        let _ = stopping_tx.send(());
+    });
+    tokio::select! {
+        result = server => result?,
+        // WebSocket 是长连接，不能无限等它们自己断开。
+        () = async {
+            let _ = stopping.await;
+            tokio::time::sleep(SHUTDOWN_TIMEOUT).await;
+        } => tracing::info!("closing remaining connections"),
+    }
     let _ = shutdown_tx.send(true);
     scheduler.abort();
+    cache_cleaner.abort();
     Ok(())
+}
+
+/// 按设置里的缓存上限定期清理（与 App 的「自动清理缓存」共用开关与上限）。
+async fn clean_cache_periodically(state: AppState) {
+    let mut interval = tokio::time::interval(Duration::from_secs(30 * 60));
+    loop {
+        interval.tick().await;
+        if let Err(error) = storage::enforce_cache_limit(&state).await {
+            tracing::warn!("failed to clean the cache: {error:#}");
+        }
+    }
+}
+
+fn warn_about_auth(state: &AppState) {
+    if !state.auth.is_required() {
+        tracing::warn!("login is disabled: anyone who can reach this port has full access");
+    } else if !state.auth.is_configured() {
+        tracing::warn!("no password yet: open the web page now and set one");
+    }
 }
 
 fn init_tracing() {
@@ -55,6 +93,20 @@ fn init_tracing() {
 }
 
 async fn shutdown_signal() {
-    let _ = tokio::signal::ctrl_c().await;
+    let interrupt = tokio::signal::ctrl_c();
+    #[cfg(unix)]
+    {
+        // `docker stop` 与 systemd 发的是 SIGTERM。
+        use tokio::signal::unix::{SignalKind, signal};
+        match signal(SignalKind::terminate()) {
+            Ok(mut terminate) => tokio::select! {
+                _ = interrupt => {}
+                _ = terminate.recv() => {}
+            },
+            Err(_) => drop(interrupt.await),
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = interrupt.await;
     tracing::info!("shutdown signal received");
 }

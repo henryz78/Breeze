@@ -395,38 +395,6 @@ async fn debug_url_bundle_overrides_database_script() {
     assert_eq!(called.json()["data"]["version"], json!("9.9.9"));
 }
 
-#[tokio::test]
-async fn plugin_proxy_routes_are_behind_the_cors_layer() {
-    let _guard = global_lock();
-    let (_state, router) = state_with_router();
-
-    let preflight = common::call_raw(
-        &router,
-        axum::http::Method::OPTIONS,
-        "/api/v1/plugins/fetch-url",
-        &[
-            ("Origin", "https://web.example.com"),
-            ("Access-Control-Request-Method", "POST"),
-        ],
-        None,
-    )
-    .await;
-    assert!(preflight.status.is_success());
-    assert_eq!(
-        preflight
-            .headers
-            .get("access-control-allow-origin")
-            .unwrap(),
-        "*"
-    );
-
-    let storage = common::get(&router, "/api/v1/storage/stats").await;
-    assert_eq!(
-        storage.headers.get("access-control-allow-origin").unwrap(),
-        "*"
-    );
-}
-
 // ---------------------------------------------------------------- 存储与缓存
 
 #[tokio::test]

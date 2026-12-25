@@ -5,8 +5,8 @@ mod common;
 use axum::Router;
 use axum::http::StatusCode;
 use breeze_core::paths;
+use breeze_server::app;
 use breeze_server::state::AppState;
-use breeze_server::{Config, app};
 use common::ImageSource;
 use serde_json::{Value, json};
 
@@ -265,7 +265,7 @@ async fn interrupted_task_resumes_after_restart_and_reuses_files() {
     let id = enqueue(&app(first.clone()), interrupted).await;
     paths::write_bytes_atomically(&page_file(&first, uuid, "ok/1.png"), common::TEST_PNG).unwrap();
 
-    let restarted = AppState::new(Config::new("127.0.0.1", 0, &first.config.data_dir)).unwrap();
+    let restarted = AppState::new(common::config(&first.config.data_dir)).unwrap();
     let router = app(restarted);
     let (_, payload) = wait_for_state(&router, id, "completed").await;
     assert_eq!(payload["reusedImages"], json!(1));
