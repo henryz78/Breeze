@@ -5,11 +5,16 @@
 //! 图片格式自身已经压缩过，Store 是正确选择，也让导出速度接近磁盘带宽。
 
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use axum::body::Bytes;
+use breeze_core::paths;
+use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
+
+use crate::db::downloads::{ChapterRecord, ComicRecord};
+use crate::download_model::text;
 
 /// 每次 flush 到响应体的目标大小。
 const CHUNK_SIZE: usize = 256 * 1024;
@@ -31,6 +36,133 @@ pub struct ExportEntry {
     /// ZIP 内路径（用 `/` 分隔）。
     pub name: String,
     pub source: ExportSource,
+}
+
+/// 导出包的格式版本，与 Dart 侧 `mainVersion` 一致。
+const FORMAT_VERSION: &str = "v2";
+
+/// 整本漫画的导出内容，与 App 导出的 ZIP 同格式，App 和网页端都能再导入：
+///
+/// - `comic_info.json`：原始详情；
+/// - `processed_comic_info.json`：章节名、图片名换成包内的目录名、文件名；
+/// - `cover.<扩展名>` 与 `<序号>.<章节名>/<页序号>.<扩展名>`。
+pub fn comic_entries(
+    record: &ComicRecord,
+    mut chapters: Vec<&ChapterRecord>,
+    root: &Path,
+) -> Vec<ExportEntry> {
+    chapters.sort_by_key(|chapter| chapter.chapter.order);
+    let asset = |chapter: &str, name: &str| {
+        paths::download_asset_path(root, &record.source, &record.comic_id, chapter, name)
+            .ok()
+            .filter(|path| path.is_file())
+    };
+
+    let mut files = Vec::new();
+    let mut processed_eps = Vec::new();
+    let mut processed_chapters = Vec::new();
+    let mut original = record.detail.clone();
+    if !original.is_object() {
+        original = json!({});
+    }
+    let cover = &original["comicInfo"]["cover"];
+    let cover_name = [&cover["extern"]["path"], &cover["path"]]
+        .into_iter()
+        .map(|value| text(Some(value)))
+        .find(|name| !name.is_empty())
+        .unwrap_or_else(|| format!("{}.jpg", record.comic_id));
+    if let Some(path) = asset("", &cover_name) {
+        files.push(ExportEntry {
+            name: format!("cover.{}", entry_extension(&cover_name, &path)),
+            source: ExportSource::File(path),
+        });
+    }
+
+    let eps = original["eps"].as_array().cloned().unwrap_or_default();
+    for (index, record) in chapters.iter().enumerate() {
+        let chapter = &record.chapter;
+        let title = safe_entry_name(
+            &chapter.title,
+            &safe_entry_name(&chapter.storage_id, "chapter"),
+        );
+        let folder = if chapters.len() > 1 {
+            format!("{}.{title}", index + 1)
+        } else {
+            title
+        };
+
+        // 缺文件的页也保留条目：导入时按位置对应原始图片。
+        let width = record.pages.len().to_string().len();
+        let mut images = record.stored["images"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        for (page, image) in record.pages.iter().zip(&mut images) {
+            let number = page.index + 1;
+            let path = asset(&chapter.storage_id, &page.path);
+            let extension = path
+                .as_deref()
+                .map_or_else(|| "webp".into(), |path| entry_extension(&page.path, path));
+            let name = format!("{number:0width$}.{extension}");
+            if !image.is_object() {
+                *image = json!({});
+            }
+            image["name"] = json!(name);
+            image["path"] = json!(name);
+            if let Some(path) = path {
+                files.push(ExportEntry {
+                    name: format!("{folder}/{name}"),
+                    source: ExportSource::File(path),
+                });
+            }
+        }
+
+        let identity = |mut value: Value| {
+            value["name"] = json!(folder);
+            value["order"] = json!(index + 1);
+            value["logicalKey"] = json!(chapter.id);
+            value["requestId"] = json!(chapter.request_id);
+            value
+        };
+        let ep = eps
+            .iter()
+            .find(|ep| {
+                ["logicalKey", "requestId", "id"].iter().any(|key| {
+                    let id = text(ep.get(*key));
+                    !id.is_empty() && (id == chapter.id || id == chapter.request_id)
+                })
+            })
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        processed_eps.push(identity(ep));
+        let mut stored = identity(record.stored.clone());
+        stored["images"] = json!(images);
+        processed_chapters.push(stored);
+    }
+
+    if !original["extern"].is_object() {
+        original["extern"] = json!({});
+    }
+    original["extern"]["version"] = json!(FORMAT_VERSION);
+    original["extern"]["source"] = json!(record.source);
+    original["extern"]["downloadChapters"] = chapters
+        .iter()
+        .map(|record| record.stored.clone())
+        .collect();
+    let mut processed = original.clone();
+    processed["eps"] = json!(processed_eps);
+    processed["extern"]["downloadChapters"] = json!(processed_chapters);
+
+    let info = |name: &str, value: &Value| ExportEntry {
+        name: name.to_string(),
+        source: ExportSource::Bytes(value.to_string().into_bytes()),
+    };
+    let mut entries = vec![
+        info("comic_info.json", &original),
+        info("processed_comic_info.json", &processed),
+    ];
+    entries.append(&mut files);
+    entries
 }
 
 /// 生成一个流式 ZIP 响应体。
@@ -170,7 +302,10 @@ fn sniff_extension(path: &std::path::Path) -> &'static str {
     }
 }
 
-/// 生成安全的 ZIP 内文件名（去掉路径分隔符等危险字符）。
+/// 文件名最多 255 字节，给序号和扩展名留出余量。
+const MAX_NAME_BYTES: usize = 230;
+
+/// 生成安全的 ZIP 内文件名（去掉路径分隔符等危险字符，过长时截断）。
 pub fn safe_entry_name(raw: &str, fallback: &str) -> String {
     let cleaned: String = raw
         .trim()
@@ -181,12 +316,13 @@ pub fn safe_entry_name(raw: &str, fallback: &str) -> String {
             ch => ch,
         })
         .collect();
-    let cleaned = cleaned.trim_matches(['.', ' ']).to_string();
+    let cleaned = cleaned.trim_matches(['.', ' ']);
     if cleaned.is_empty() {
-        fallback.to_string()
-    } else {
-        cleaned
+        return fallback.to_string();
     }
+    cleaned[..cleaned.floor_char_boundary(MAX_NAME_BYTES)]
+        .trim_end_matches(['.', ' '])
+        .to_string()
 }
 
 #[cfg(test)]
@@ -213,5 +349,6 @@ mod tests {
         assert_eq!(safe_entry_name("   ", "fallback"), "fallback");
         assert_eq!(safe_entry_name("..", "fallback"), "fallback");
         assert_eq!(safe_entry_name("Chapter 1", "x"), "Chapter 1");
+        assert_eq!(safe_entry_name(&"漫".repeat(200), "x"), "漫".repeat(76));
     }
 }

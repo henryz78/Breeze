@@ -188,8 +188,9 @@ TLS 设置。写入顺序是「先应用到全局 HTTP 客户端，成功后再�
 `/api/v1/downloads/assets?source=…&comicId=…&chapterId=…&path=…`，可直接给 `<img src>`。
 重复请求可带 `ETag` 查询参数或 `If-None-Match` 头，命中返回 `304`。
 
-导出包里包含 `metadata.json`、`chapters.json` 以及
-`<序号> - <章节标题>/<页序号>.<扩展名>` 的图片，全部 `Store`（不二次压缩）。
+导出包与 App 导出的 ZIP 同格式，可以再导入：`comic_info.json`、
+`processed_comic_info.json`、封面以及 `<序号>.<章节名>/<页序号>.<扩展名>` 的图片，
+全部 `Store`（不二次压缩）。
 
 ### 下载队列
 

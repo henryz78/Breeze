@@ -32,6 +32,9 @@ pub struct ChapterRecord {
     #[serde(flatten)]
     pub chapter: Chapter,
     pub pages: Vec<PageRecord>,
+    /// 数据库里的原始记录，导出时原样写回。
+    #[serde(skip)]
+    pub stored: Value,
 }
 
 impl ChapterRecord {
@@ -42,6 +45,7 @@ impl ChapterRecord {
     fn from_stored(stored: &Value) -> Self {
         Self {
             chapter: Chapter::from_stored(stored),
+            stored: stored.clone(),
             pages: stored["images"]
                 .as_array()
                 .into_iter()

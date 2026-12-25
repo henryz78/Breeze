@@ -12,9 +12,7 @@ use serde_json::{Value, json};
 use crate::db::downloads::{self, ChapterRecord};
 use crate::error::{ApiError, ApiResult};
 use crate::services::download_worker::{DeleteChapterOutcome, EnqueueRequest, TaskView};
-use crate::services::export::{
-    ExportEntry, ExportSource, entry_extension, safe_entry_name, stream_zip,
-};
+use crate::services::export::{comic_entries, safe_entry_name, stream_zip};
 use crate::services::image;
 use crate::state::AppState;
 
@@ -300,44 +298,7 @@ pub async fn export_comic(
         return Err(ApiError::not_found("no chapters selected for export"));
     }
 
-    let mut entries = Vec::new();
-    entries.push(ExportEntry {
-        name: "metadata.json".to_string(),
-        source: ExportSource::Bytes(record.detail.to_string().into_bytes()),
-    });
-    entries.push(ExportEntry {
-        name: "chapters.json".to_string(),
-        source: ExportSource::Bytes(serde_json::to_vec_pretty(&selected).unwrap_or_default()),
-    });
-
-    let root = state.config.downloads_root();
-    for (chapter_index, chapter) in selected.iter().enumerate() {
-        let folder = format!(
-            "{:03} - {}",
-            chapter_index + 1,
-            safe_entry_name(&chapter.chapter.title, &chapter.chapter.id)
-        );
-        for page in &chapter.pages {
-            let Ok(path) = paths::download_asset_path(
-                &root,
-                &source,
-                &comic_id,
-                &chapter.chapter.storage_id,
-                &page.path,
-            ) else {
-                continue;
-            };
-            if !path.is_file() {
-                continue;
-            }
-            let extension = entry_extension(&page.path, &path);
-            entries.push(ExportEntry {
-                name: format!("{folder}/{:03}.{extension}", page.index.saturating_add(1)),
-                source: ExportSource::File(path),
-            });
-        }
-    }
-
+    let entries = comic_entries(&record, selected, &state.config.downloads_root());
     let file_name = format!(
         "{}.{extension}",
         safe_entry_name(&record.title, &record.comic_id)

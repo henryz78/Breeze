@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use axum::http::{Method, StatusCode};
 use breeze_server::app;
-use serde_json::json;
+use serde_json::{Value, json};
 
 fn png_body_len(path_segment: &str) -> usize {
     common::TEST_PNG.len() + path_segment.len()
@@ -172,17 +172,29 @@ async fn download_task_end_to_end_asset_and_export() {
         let names: Vec<String> = (0..archive.len())
             .map(|index| archive.by_index(index).unwrap().name().to_string())
             .collect();
-        assert!(names.contains(&"metadata.json".to_string()), "{names:?}");
-        assert!(names.contains(&"chapters.json".to_string()));
+        // 与 App 导出的 ZIP 同格式，导入时靠两份 JSON 还原。
+        let mut info = |name: &str| -> Value {
+            serde_json::from_reader(archive.by_name(name).expect(name)).unwrap()
+        };
+        let original = info("comic_info.json");
+        let processed = info("processed_comic_info.json");
+        assert_eq!(original["extern"]["version"], json!("v2"));
+        assert_eq!(original["extern"]["source"], json!(uuid));
+        assert_eq!(original["comicInfo"]["id"], json!("comic-1"));
+        assert_eq!(processed["eps"][1]["name"], json!("2.Chapter Two"));
+        let chapters = |info: &Value| info["extern"]["downloadChapters"].clone();
+        assert_eq!(chapters(&original)[1]["name"], json!("Chapter Two"));
+        let chapter = &chapters(&processed)[1];
+        assert_eq!(chapter["name"], json!("2.Chapter Two"));
+        assert_eq!(chapter["logicalKey"], json!("ch2"));
+        assert_eq!(chapter["images"][1]["name"], json!("2.png"));
         assert!(
-            names.contains(&"001 - Chapter One/001.png".to_string()),
+            names.contains(&"1.Chapter One/1.png".to_string()),
             "{names:?}"
         );
-        assert!(names.contains(&"002 - Chapter Two/002.png".to_string()));
+        assert!(names.contains(&"2.Chapter Two/2.png".to_string()));
 
-        let mut entry = archive
-            .by_name("001 - Chapter One/001.png")
-            .expect("page entry");
+        let mut entry = archive.by_name("1.Chapter One/1.png").expect("page entry");
         assert_eq!(entry.compression(), zip::CompressionMethod::Stored);
         let mut bytes = Vec::new();
         entry.read_to_end(&mut bytes).unwrap();

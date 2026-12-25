@@ -1,7 +1,7 @@
 /// 从 `breeze-server` 流式导出已下载漫画。
 ///
-/// 服务端把整本漫画打成 Store 模式 ZIP（`metadata.json` + `chapters.json` +
-/// `<序号> - <章节标题>/<页序号>.<扩展名>`），所以客户端只需要：
+/// 服务端把整本漫画打成 Store 模式 ZIP，内容与 App 自己导出的一致
+/// （`comic_info.json`、`processed_comic_info.json`、封面、章节目录），所以客户端只需要：
 ///
 /// - [ExportType.zip]：把字节流直接写到目标文件，**不再逐张下载图片**；
 /// - [ExportType.folder]：先落临时 ZIP，再用 `extractComicArchive` 解压。

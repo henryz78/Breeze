@@ -13,17 +13,17 @@ import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/util/rust/rust_loader.dart';
 
 /// 构造一个和 breeze-server `services/export.rs` 同构的 ZIP：
-/// `metadata.json` + `chapters.json` + `001 - 第一话/001.jpg`。
+/// `comic_info.json` + `processed_comic_info.json` + `1.第一话/001.jpg`。
 Uint8List buildServerZip() {
   final archive = Archive();
   void addBytes(String name, List<int> bytes) {
     archive.addFile(ArchiveFile.bytes(name, bytes));
   }
 
-  addBytes('metadata.json', utf8.encode('{"comicId":"c1"}'));
-  addBytes('chapters.json', utf8.encode('[]'));
-  addBytes('001 - 第一话/001.jpg', Uint8List.fromList(const [1, 2, 3, 4]));
-  addBytes('001 - 第一话/002.jpg', Uint8List.fromList(const [5, 6, 7, 8]));
+  addBytes('comic_info.json', utf8.encode('{"comicId":"c1"}'));
+  addBytes('processed_comic_info.json', utf8.encode('[]'));
+  addBytes('1.第一话/001.jpg', Uint8List.fromList(const [1, 2, 3, 4]));
+  addBytes('1.第一话/002.jpg', Uint8List.fromList(const [5, 6, 7, 8]));
   return Uint8List.fromList(ZipEncoder().encodeBytes(archive));
 }
 
@@ -157,10 +157,10 @@ void main() {
 
       expect(Directory(result.path).existsSync(), isTrue);
       expect(result.title, 'breeze-comic');
-      final metadata = File(p.join(result.path, 'metadata.json'));
+      final metadata = File(p.join(result.path, 'comic_info.json'));
       expect(await metadata.exists(), isTrue);
       expect(await metadata.readAsString(), contains('c1'));
-      final chapterImages = Directory(p.join(result.path, '001 - 第一话'))
+      final chapterImages = Directory(p.join(result.path, '1.第一话'))
           .listSync()
           .whereType<File>()
           .toList();
