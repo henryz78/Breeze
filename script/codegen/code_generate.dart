@@ -110,7 +110,7 @@ Future<void> main() async {
     _printColor('项目根目录: $projectRoot', _cyan);
     // 步骤计数：新增步骤时只需改 totalSteps，无需手动重排编号
     var step = 0;
-    const totalSteps = 5;
+    const totalSteps = 6;
     String stepLabel(String title) => '--- (${++step}/$totalSteps) $title ---';
 
     // --- 2. 生成 slang 国际化代码 ---
@@ -152,7 +152,13 @@ Future<void> main() async {
     _printColor(stepLabel('正在生成 Rust Bridge 代码'), _green);
     await _runCommand(codegenTool, ['generate'], workingDirectory: projectRoot);
 
-    // --- 6. 格式化代码 ---
+    // --- 6. 生成数据库 RPC（服务端分发表 + Web 端 HTTP 版本） ---
+    _printColor(stepLabel('正在生成数据库 RPC 代码'), _green);
+    await _runCommand('dart', [
+      'script/codegen/db_rpc_generate.dart',
+    ], workingDirectory: projectRoot);
+
+    // --- 7. 格式化代码 ---
     _printColor(stepLabel('正在格式化代码'), _green);
     await _runCommand(
       'dart',

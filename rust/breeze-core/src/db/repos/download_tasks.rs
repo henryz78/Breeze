@@ -1,6 +1,7 @@
 //! `DownloadTask`：下载队列任务表，以及「下载记录 + 根目录链接」的原子落库。
 
 use anyhow::{Context, Result};
+use rusqlite::Connection;
 use serde_json::{Map, Value};
 
 use crate::db::repos;
@@ -114,53 +115,178 @@ pub fn save_download_record_with_root_link(
 ) -> Result<i64> {
     sql::in_transaction(handle, |conn| {
         let record_id = repos::conn_put(conn, &repos::downloads::SPEC, record)?;
-        let updated_at = record
-            .get("updatedAt")
-            .map(|value| row::to_db_value(value, ColumnKind::Date))
-            .transpose()?
-            .and_then(|value| value.as_i64())
-            .unwrap_or_else(row::now_millis);
+        let now = record_updated_at(record)?;
+        conn_ensure_link(conn, link_unique_key, link_comic_key, None, device_id, now)?;
+        Ok(record_id)
+    })
+}
 
-        let existing = repos::conn_rows(
-            conn,
-            "SELECT * FROM \"ComicLink\" WHERE \"uniqueKey\"=? LIMIT 1",
-            &[Value::from(link_unique_key)],
-        )?
-        .into_iter()
-        .next();
-
-        match existing {
-            None => {
-                let mut version = Map::new();
-                version.insert(device_id.to_string(), Value::from(1));
-                repos::conn_execute(
-                    conn,
-                    &repos::links::SPEC.insert_sql(),
-                    &[
-                        Value::from(link_unique_key),
-                        Value::from(TYPE_DOWNLOAD),
-                        Value::Object(version),
-                        Value::Null,
-                        Value::from(updated_at),
-                        Value::from(updated_at),
-                        Value::from(link_comic_key),
-                        Value::Null,
-                    ],
-                )
-                .context("insert download shelf root link")?;
+/// 下载记录 + 用户选择的目标文件夹链接同事务提交，返回记录主键。
+///
+/// 与 Dart `saveDownloadRecordWithLinks` 同义：`targets` 非空时只保证这些位置
+/// 有链接（`None` 表示根目录）；为空时已有有效链接就不动，否则补根目录链接。
+pub fn save_download_record_with_links(
+    handle: i64,
+    record: &Value,
+    comic_key: &str,
+    targets: &[Option<String>],
+    device_id: &str,
+) -> Result<i64> {
+    sql::in_transaction(handle, |conn| {
+        let record_id = repos::conn_put(conn, &repos::downloads::SPEC, record)?;
+        let now = record_updated_at(record)?;
+        if targets.is_empty() {
+            if conn_active_links(conn, comic_key)?.is_empty() {
+                conn_ensure_folder_link(conn, comic_key, None, device_id, now)?;
             }
-            Some(mut link) => {
-                if link.get("deletedAt").is_some_and(|value| !value.is_null()) {
-                    link.insert("deletedAt".to_string(), Value::Null);
-                    link.insert("createdAt".to_string(), Value::from(updated_at));
-                    link.insert("updatedAt".to_string(), Value::from(updated_at));
-                    let vector =
-                        repos::bump_version_vector(link.get("versionVectorJson"), device_id);
-                    link.insert("versionVectorJson".to_string(), Value::from(vector));
-                    repos::conn_put(conn, &repos::links::SPEC, &Value::Object(link))?;
-                }
+        } else {
+            for target in targets {
+                conn_ensure_folder_link(conn, comic_key, target.as_deref(), device_id, now)?;
             }
         }
         Ok(record_id)
     })
+}
+
+/// 已有下载改选了别的文件夹：把全部有效链接换成目标位置的一条。
+///
+/// 没有有效链接，或已经在目标位置时什么都不做；返回是否真的搬了。
+pub fn relocate_download_links(
+    handle: i64,
+    comic_key: &str,
+    target: Option<&str>,
+    device_id: &str,
+) -> Result<bool> {
+    sql::in_transaction(handle, |conn| {
+        let active = conn_active_links(conn, comic_key)?;
+        let Some(first) = active.first() else {
+            return Ok(false);
+        };
+        let current = first
+            .get("folderSyncId")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if current == target.unwrap_or_default() {
+            return Ok(false);
+        }
+        let now = row::now_millis();
+        conn_tombstone_links(conn, active, device_id, now)?;
+        conn_ensure_folder_link(conn, comic_key, target, device_id, now)?;
+        Ok(true)
+    })
+}
+
+/// 删除整本下载：移除记录并给全部下载链接打墓碑（同步需要墓碑）。
+pub fn remove_download_record_with_links(
+    handle: i64,
+    comic_key: &str,
+    device_id: &str,
+) -> Result<bool> {
+    sql::in_transaction(handle, |conn| {
+        let removed = repos::conn_execute(
+            conn,
+            "DELETE FROM \"UnifiedComicDownload\" WHERE \"uniqueKey\"=?",
+            &[Value::from(comic_key)],
+        )?;
+        let active = conn_active_links(conn, comic_key)?;
+        conn_tombstone_links(conn, active, device_id, row::now_millis())?;
+        Ok(removed > 0)
+    })
+}
+
+fn record_updated_at(record: &Value) -> Result<i64> {
+    Ok(record
+        .get("updatedAt")
+        .map(|value| row::to_db_value(value, ColumnKind::Date))
+        .transpose()?
+        .and_then(|value| value.as_i64())
+        .unwrap_or_else(row::now_millis))
+}
+
+fn conn_active_links(conn: &Connection, comic_key: &str) -> Result<Vec<Map<String, Value>>> {
+    repos::conn_rows(
+        conn,
+        "SELECT * FROM \"ComicLink\" WHERE \"typeData\"=? AND \"deletedAt\" IS NULL \
+         AND \"comicUniqueKey\"=? ORDER BY \"createdAt\" ASC, \"id\" ASC",
+        &[Value::from(TYPE_DOWNLOAD), Value::from(comic_key)],
+    )
+}
+
+fn conn_tombstone_links(
+    conn: &Connection,
+    links: Vec<Map<String, Value>>,
+    device_id: &str,
+    now: i64,
+) -> Result<()> {
+    for mut link in links {
+        let vector = repos::bump_version_vector(link.get("versionVectorJson"), device_id);
+        link.insert("deletedAt".to_string(), Value::from(now));
+        link.insert("updatedAt".to_string(), Value::from(now));
+        link.insert("versionVectorJson".to_string(), Value::from(vector));
+        repos::conn_put(conn, &repos::links::SPEC, &Value::Object(link))?;
+    }
+    Ok(())
+}
+
+fn conn_ensure_folder_link(
+    conn: &Connection,
+    comic_key: &str,
+    folder_sync_id: Option<&str>,
+    device_id: &str,
+    now: i64,
+) -> Result<()> {
+    let folder = folder_sync_id.filter(|id| !id.is_empty());
+    let unique_key = format!("{comic_key}|{}|{TYPE_DOWNLOAD}", folder.unwrap_or_default());
+    conn_ensure_link(conn, &unique_key, comic_key, folder, device_id, now)
+}
+
+/// 创建链接；已有墓碑时复活（重置创建时间并推进版本向量），有效链接不动。
+fn conn_ensure_link(
+    conn: &Connection,
+    unique_key: &str,
+    comic_key: &str,
+    folder_sync_id: Option<&str>,
+    device_id: &str,
+    now: i64,
+) -> Result<()> {
+    let existing = repos::conn_rows(
+        conn,
+        "SELECT * FROM \"ComicLink\" WHERE \"uniqueKey\"=? LIMIT 1",
+        &[Value::from(unique_key)],
+    )?
+    .into_iter()
+    .next();
+
+    match existing {
+        None => {
+            let mut version = Map::new();
+            version.insert(device_id.to_string(), Value::from(1));
+            repos::conn_execute(
+                conn,
+                &repos::links::SPEC.insert_sql(),
+                &[
+                    Value::from(unique_key),
+                    Value::from(TYPE_DOWNLOAD),
+                    Value::Object(version),
+                    Value::Null,
+                    Value::from(now),
+                    Value::from(now),
+                    Value::from(comic_key),
+                    folder_sync_id.map_or(Value::Null, Value::from),
+                ],
+            )
+            .context("insert download shelf link")?;
+        }
+        Some(mut link) => {
+            if link.get("deletedAt").is_some_and(|value| !value.is_null()) {
+                let vector = repos::bump_version_vector(link.get("versionVectorJson"), device_id);
+                link.insert("deletedAt".to_string(), Value::Null);
+                link.insert("createdAt".to_string(), Value::from(now));
+                link.insert("updatedAt".to_string(), Value::from(now));
+                link.insert("versionVectorJson".to_string(), Value::from(vector));
+                repos::conn_put(conn, &repos::links::SPEC, &Value::Object(link))?;
+            }
+        }
+    }
+    Ok(())
 }

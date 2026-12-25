@@ -17,6 +17,8 @@
 //! 握手，服务端也没有 Origin 白名单（与「可信局域网、无鉴权」的定位一致）。
 
 pub mod backup;
+pub mod db_rpc;
+mod db_rpc_table;
 pub mod downloads;
 pub mod events;
 pub mod health;
@@ -30,6 +32,7 @@ pub mod userdata;
 use std::time::Duration;
 
 use axum::Router;
+use axum::extract::DefaultBodyLimit;
 use axum::http::{Method, header};
 use axum::routing::{delete, get, patch, post};
 use serde_json::json;
@@ -42,6 +45,9 @@ use crate::state::AppState;
 ///
 /// 不设的话每个 JSON `POST`/`PUT`/`DELETE` 前面都要多一次预检往返。
 const PREFLIGHT_MAX_AGE: Duration = Duration::from_secs(2 * 60 * 60);
+
+/// 请求体上限：备份导入会整体上传全库 JSON，留足余量。
+const MAX_BODY_BYTES: usize = 512 * 1024 * 1024;
 
 /// 构造完整路由。
 pub fn router(state: AppState) -> Router {
@@ -96,6 +102,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/downloads/assets", get(downloads::asset))
         // 下载队列
         .route(
+            "/api/v1/downloads/queue/cancel",
+            post(downloads::cancel_queue),
+        )
+        .route(
             "/api/v1/downloads/tasks",
             get(downloads::list_tasks).post(downloads::create_task),
         )
@@ -119,6 +129,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/backup/import", post(backup::import))
         // 实时事件（WebSocket 订阅）
         .route("/api/v1/ws", get(events::ws))
+        // 数据库 RPC：Web 端与 App 共用同一份仓库实现
+        .route("/api/v1/db/{name}", post(db_rpc::call))
         // 用户数据：静态路由优先于 `{collection}`，不会互相抢
         .route("/api/v1/collections", get(collections))
         .route("/api/v1/{collection}", get(userdata::list))
@@ -130,6 +142,8 @@ pub fn router(state: AppState) -> Router {
         );
 
     api.with_state(state)
+        // 插件 bundle 与备份都可能超过 axum 默认的 2MB。
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(cors())
         .layer(TraceLayer::new_for_http())
 }

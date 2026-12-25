@@ -8,9 +8,10 @@
 //!
 //! 每个路径片段都是 `xxh3_128` 的十进制字符串，因此插件返回的任何外部值
 //! （URL、漫画 id、章节 id）都不会直接进入文件系统路径。文件名取
-//! [`normalize_stored_asset_path`] 处理后的 basename，保证仍然带扩展名。
+//! [`normalize_stored_asset_path`] 处理后的结果。
 
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Result, bail};
 use xxhash_rust::xxh3::xxh3_128;
@@ -23,19 +24,24 @@ pub fn encode_path(path: &str) -> String {
     format!("{ENCODED_PREFIX}{}", xxh3_128(path.as_bytes()))
 }
 
-/// 只保留安全字符的文件名：去目录、去非法字符。
+/// 只保留安全字符的文件名。
 ///
-/// 与 Dart 侧 `normalizeStoredAssetPath` 同义：绝对路径取 basename，
+/// 与 Dart 侧 `normalizeStoredAssetPath` 同义：绝对路径取 basename；相对路径与
+/// URL 整体保留（同一章里 `a/1.jpg` 与 `b/1.jpg` 是两张图，不能只看 basename），
 /// 非 `[A-Za-z0-9_\-.]` 一律替换成 `_`；结果为空时报错。
 pub fn normalize_stored_asset_path(raw_path: &str) -> Result<String> {
     let raw = raw_path.trim();
     if raw.is_empty() {
         bail!("asset path must not be empty");
     }
-    let candidate = Path::new(raw)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or(raw);
+    let path = Path::new(raw);
+    let candidate = if path.is_absolute() {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(raw)
+    } else {
+        raw
+    };
     let sanitized: String = candidate
         .chars()
         .map(|ch| {
@@ -166,10 +172,12 @@ pub fn write_bytes_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-/// 目标文件对应的临时文件名（同目录、带 pid 后缀）。
+/// 目标文件对应的临时文件名（同目录，同进程内并发写同一目标也不会重名）。
 pub fn temporary_path_for(path: &Path) -> PathBuf {
+    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+    let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
     let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(format!(".{}.part", std::process::id()));
+    name.push(format!(".{}-{sequence}.part", std::process::id()));
     path.with_file_name(name)
 }
 
@@ -188,13 +196,15 @@ mod tests {
     }
 
     #[test]
-    fn normalize_keeps_extension_and_drops_directories() {
+    fn normalize_matches_dart_store() {
         assert_eq!(
             normalize_stored_asset_path("https://cdn/a/b/00001.webp").unwrap(),
-            "00001.webp"
+            "https___cdn_a_b_00001.webp"
         );
+        assert_eq!(normalize_stored_asset_path("a/1.jpg").unwrap(), "a_1.jpg");
+        let absolute = std::env::temp_dir().join("page 1.png");
         assert_eq!(
-            normalize_stored_asset_path("/tmp/dir/page 1.png").unwrap(),
+            normalize_stored_asset_path(absolute.to_str().unwrap()).unwrap(),
             "page_1.png"
         );
         assert!(normalize_stored_asset_path("   ").is_err());
@@ -242,7 +252,8 @@ mod tests {
         write_bytes_atomically(&path, b"first").unwrap();
         write_bytes_atomically(&path, b"second").unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"second");
-        assert!(!temporary_path_for(&path).exists());
+        assert_ne!(temporary_path_for(&path), temporary_path_for(&path));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

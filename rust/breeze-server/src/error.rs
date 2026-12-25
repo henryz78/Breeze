@@ -1,7 +1,6 @@
 //! HTTP 错误类型：统一的 JSON 错误响应。
 //!
-//! 单用户、无鉴权的服务不区分「未登录」之类的语义，因此只需要区分
-//! 客户端错误（400/404/409）与服务端错误（500）。
+//! 客户端错误（400/404/409）、第三方图源错误（502）与服务端错误（500）。
 
 use axum::Json;
 use axum::http::StatusCode;
@@ -23,6 +22,8 @@ pub enum ApiError {
         reason: &'static str,
         message: String,
     },
+    /// 第三方图源返回了错误（502）。
+    Upstream(String),
     /// 其它内部错误。
     Internal(anyhow::Error),
 }
@@ -78,15 +79,17 @@ impl ApiError {
             Self::NotFound(_) => StatusCode::NOT_FOUND,
             Self::Conflict(_) => StatusCode::CONFLICT,
             Self::Reasoned { status, .. } => *status,
+            Self::Upstream(_) => StatusCode::BAD_GATEWAY,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
 
     pub fn message(&self) -> String {
         match self {
-            Self::BadRequest(message) | Self::NotFound(message) | Self::Conflict(message) => {
-                message.clone()
-            }
+            Self::BadRequest(message)
+            | Self::NotFound(message)
+            | Self::Conflict(message)
+            | Self::Upstream(message) => message.clone(),
             Self::Reasoned { message, .. } => message.clone(),
             Self::Internal(error) => format!("{error:#}"),
         }

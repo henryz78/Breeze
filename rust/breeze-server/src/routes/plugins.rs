@@ -4,9 +4,8 @@
 //! 代理，返回值直接是 JSON / 图片字节。
 
 use axum::Json;
-use axum::body::Body;
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -14,10 +13,8 @@ use serde_json::{Map, Value, json};
 use crate::db::plugins::{self, InstallRequest, PluginPatch};
 use crate::error::{ApiError, ApiResult};
 use crate::services::image;
+use crate::services::image_store::{DEFAULT_TIMEOUT_MS, ImageError, ImageRequest};
 use crate::state::AppState;
-
-/// 图片拉取默认超时。
-const DEFAULT_IMAGE_TIMEOUT_MS: u64 = 30_000;
 
 /// `GET /api/v1/plugins?includeDeleted=false`
 #[derive(Debug, Deserialize)]
@@ -155,13 +152,30 @@ pub async fn call(
     Ok(([(header::CONTENT_TYPE, "application/octet-stream")], bytes).into_response())
 }
 
-/// `GET /api/v1/plugins/{uuid}/image`
+/// `GET|POST /api/v1/plugins/{uuid}/image` 的参数。
+///
+/// 字段与 App 的 `getCachePicture` 一一对应。GET 供 `<img>` / `NetworkImage`
+/// 直接使用，此时 `extern` 是 JSON 文本；POST 时可以直接传对象。
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ImageQuery {
+pub struct ImageParams {
+    #[serde(default)]
     pub url: String,
     #[serde(default)]
-    pub deobfuscate: Option<bool>,
+    pub path: String,
+    #[serde(default)]
+    pub comic_id: String,
+    #[serde(default)]
+    pub chapter_id: String,
+    #[serde(default)]
+    pub storage_chapter_id: String,
+    /// `page` / `cover` / `creator` 等，与 Dart `PictureType` 同名；缺省按正文页。
+    #[serde(default)]
+    pub picture_type: Option<String>,
+    #[serde(default, rename = "extern")]
+    pub extern_data: Value,
+    #[serde(default)]
+    pub use_plugin: Option<bool>,
     #[serde(default)]
     pub timeout_ms: Option<u64>,
     #[serde(default)]
@@ -171,86 +185,64 @@ pub struct ImageQuery {
 pub async fn image_get(
     State(state): State<AppState>,
     Path(uuid): Path<String>,
-    Query(query): Query<ImageQuery>,
+    Query(params): Query<ImageParams>,
 ) -> ApiResult<Response> {
-    proxy_image(state, uuid, query).await
-}
-
-/// `POST /api/v1/plugins/{uuid}/image`
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ImageRequest {
-    pub url: String,
-    #[serde(default)]
-    pub deobfuscate: Option<bool>,
-    #[serde(default)]
-    pub timeout_ms: Option<u64>,
-    #[serde(default)]
-    pub runtime_name: Option<String>,
+    proxy_image(state, uuid, params).await
 }
 
 pub async fn image_post(
     State(state): State<AppState>,
     Path(uuid): Path<String>,
-    Json(request): Json<ImageRequest>,
+    Json(params): Json<ImageParams>,
 ) -> ApiResult<Response> {
-    let query = ImageQuery {
-        url: request.url,
-        deobfuscate: request.deobfuscate,
-        timeout_ms: request.timeout_ms,
-        runtime_name: request.runtime_name,
-    };
-    proxy_image(state, uuid, query).await
+    proxy_image(state, uuid, params).await
 }
 
-async fn proxy_image(state: AppState, uuid: String, query: ImageQuery) -> ApiResult<Response> {
-    ensure_plugin(&state, &uuid)?;
-    let runtime_name = query
-        .runtime_name
-        .clone()
-        .filter(|name| !name.trim().is_empty())
-        .unwrap_or_else(|| uuid.clone());
-    let deobfuscate = query.deobfuscate.unwrap_or_else(|| {
-        uuid == breeze_core::builtin_plugins::JM_PLUGIN_UUID
-            || state
-                .plugins
-                .plugin_info(&uuid)
-                .ok()
-                .and_then(|info| info.get("isJm").and_then(Value::as_bool))
-                .unwrap_or(false)
-    });
+async fn proxy_image(state: AppState, uuid: String, params: ImageParams) -> ApiResult<Response> {
+    let extern_data = match params.extern_data {
+        Value::String(text) if text.trim().is_empty() => Value::Null,
+        Value::String(text) => serde_json::from_str(&text)
+            .map_err(|error| ApiError::bad_request(format!("invalid extern: {error}")))?,
+        other => other,
+    };
+    let request = ImageRequest {
+        runtime_name: params
+            .runtime_name
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| uuid.clone()),
+        source: uuid,
+        url: params.url,
+        path: params.path,
+        comic_id: params.comic_id,
+        chapter_id: params.chapter_id,
+        storage_chapter_id: params.storage_chapter_id,
+        is_page: params.picture_type.is_none_or(|kind| kind == "page"),
+        extern_data,
+        use_plugin: params.use_plugin.unwrap_or(true),
+        timeout_ms: params.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS),
+    };
+    let bytes = state.images.read(&request).await?;
 
-    let image = state
-        .plugins
-        .fetch_image(
-            &uuid,
-            &runtime_name,
-            query.url.trim(),
-            query.timeout_ms.unwrap_or(DEFAULT_IMAGE_TIMEOUT_MS),
-            deobfuscate,
-            "",
-        )
-        .await
-        .map_err(ApiError::internal)?;
+    let content_type = image::detect_content_type(&bytes);
+    Ok((
+        [
+            (header::CONTENT_TYPE, content_type),
+            // 图片需要登录才能看，不允许共享缓存（反代 / CDN）留存。
+            (header::CACHE_CONTROL, "private, max-age=604800"),
+        ],
+        bytes,
+    )
+        .into_response())
+}
 
-    if image.bytes.is_empty() {
-        return Err(ApiError::internal(anyhow::anyhow!(
-            "plugin returned an empty image for {}",
-            query.url
-        )));
+impl From<ImageError> for ApiError {
+    fn from(error: ImageError) -> Self {
+        match error {
+            ImageError::NotFound(message) => Self::NotFound(message),
+            ImageError::Upstream(message) | ImageError::Empty(message) => Self::Upstream(message),
+            ImageError::Internal(error) => Self::Internal(error),
+        }
     }
-
-    let content_type = image::detect_content_type(&image.bytes);
-    let mut response = Response::new(Body::from(image.bytes));
-    *response.status_mut() = StatusCode::OK;
-    response
-        .headers_mut()
-        .insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
-    response.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=86400"),
-    );
-    Ok(response)
 }
 
 /// `args` 缺省时补 `extern`，与 App 侧 `callUnifiedComicPlugin` 的载荷一致。

@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::routing::get as axum_get;
 use breeze_server::state::AppState;
 use breeze_server::{Config, app};
@@ -219,9 +219,13 @@ module.exports = {{ init, getInfo, getComicDetail, getChapter, fetchImageBytes }
     )
 }
 
-/// 安装测试插件并返回路由 + 状态。
+/// 安装测试插件。
 pub async fn install_test_plugin(state: &AppState, uuid: &str, image_base: &str) {
-    let script = test_plugin_script(uuid, image_base);
+    install_script(state, uuid, &test_plugin_script(uuid, image_base)).await;
+}
+
+/// 安装任意插件脚本。
+pub async fn install_script(state: &AppState, uuid: &str, script: &str) {
     let response = post(
         &app(state.clone()),
         "/api/v1/plugins/install",
@@ -260,4 +264,80 @@ pub async fn wait_for_task(router: &Router, key: &str) -> Value {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
     panic!("download task {key} did not finish in time");
+}
+
+/// 可控的 mock 图源，并记录每个地址被请求了几次。
+///
+/// - `/ok/{name}`：返回 PNG；
+/// - `/missing/{name}`：404；
+/// - `/flaky/{name}`：第一次 500，之后正常；
+/// - `/slow/{name}`：一直不返回。
+pub struct ImageSource {
+    pub base: String,
+    hits: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, usize>>>,
+    server: tokio::task::JoinHandle<()>,
+}
+
+impl ImageSource {
+    pub async fn spawn() -> Self {
+        let hits = std::sync::Arc::<std::sync::Mutex<std::collections::HashMap<_, _>>>::default();
+        let counter = std::sync::Arc::clone(&hits);
+        let router = Router::new().fallback(move |request: Request<Body>| {
+            let path = request.uri().path().to_string();
+            let count = {
+                let mut hits = counter.lock().unwrap();
+                let count = hits.entry(path.clone()).or_insert(0);
+                *count += 1;
+                *count
+            };
+            async move {
+                match path.split('/').nth(1).unwrap_or_default() {
+                    "missing" => StatusCode::NOT_FOUND.into_response(),
+                    "flaky" if count == 1 => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+                    "slow" => std::future::pending().await,
+                    _ => {
+                        let mut bytes = TEST_PNG.to_vec();
+                        bytes.extend_from_slice(path.as_bytes());
+                        ([(header::CONTENT_TYPE, "image/png")], bytes).into_response()
+                    }
+                }
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, router).await;
+        });
+        Self { base, hits, server }
+    }
+
+    pub fn hits(&self, path: &str) -> usize {
+        self.hits
+            .lock()
+            .unwrap()
+            .get(path)
+            .copied()
+            .unwrap_or_default()
+    }
+}
+
+impl Drop for ImageSource {
+    fn drop(&mut self) {
+        self.server.abort();
+    }
+}
+
+/// 反复检查直到条件成立（最多 20 秒）。
+pub async fn wait_until<F, Fut>(what: &str, mut check: F)
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = bool>,
+{
+    for _ in 0..400 {
+        if check().await {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("timed out waiting for {what}");
 }

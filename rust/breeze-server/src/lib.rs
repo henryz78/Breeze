@@ -12,6 +12,7 @@
 
 pub mod config;
 pub mod db;
+pub mod download_model;
 pub mod error;
 pub mod events;
 pub mod routes;

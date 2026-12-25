@@ -29,6 +29,8 @@ tokio-stream = { version = "0.1", features = ["sync"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
+# 章节目录名：与 App 的 `md5(章节 id)` 一致。
+md5 = "0.8.0"
 zip = { version = "8.2.0", default-features = false, features = [
     "deflate",
     "time",

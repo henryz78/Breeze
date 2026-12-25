@@ -464,6 +464,7 @@ dependencies = [
  "brotli",
  "futures-util",
  "http-body-util",
+ "md5",
  "reqwest",
  "rquickjs_playground",
  "serde",

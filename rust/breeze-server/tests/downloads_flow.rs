@@ -220,7 +220,7 @@ async fn download_task_end_to_end_asset_and_export() {
     )
     .await;
     assert_eq!(deleted.status, StatusCode::OK, "{}", deleted.text());
-    assert_eq!(deleted.json()["filesRemoved"], json!(true));
+    assert_eq!(deleted.json()["wholeComicDeleted"], json!(false));
     assert_eq!(
         common::get(&router, &asset_url).await.status,
         StatusCode::NOT_FOUND

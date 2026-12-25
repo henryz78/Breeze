@@ -1,15 +1,15 @@
 //! 服务端 SQLite 访问层。
 //!
-//! 注：因精力问题，`breeze-server` 与 Web / C/S 模式目前暂停推进，现有代码暂作保留。
-//!
 //! 复用 `breeze_core::db::sql`（连接注册表 + 表变更广播 + 参数化执行），
 //! 在其上加一层强类型辅助：
 //! - [`Db`]：打开数据库、跑 schema 迁移、按 JSON 参数读写；
 //! - [`plugins`]：`PluginInfo` / `PluginScript` / `PluginConfig`；
+//! - [`download_tasks`]：下载队列 `DownloadTask`；
 //! - [`downloads`]：`UnifiedComicDownload` 与章节 / 分页元数据；
 //! - [`userdata`]：收藏、历史、文件夹、链接、关注、阅读偏好等通用表；
 //! - [`settings`]：服务端进程级设置（`app_meta` 键值表，例如运行时网络配置）。
 
+pub mod download_tasks;
 pub mod downloads;
 pub mod plugins;
 pub mod settings;

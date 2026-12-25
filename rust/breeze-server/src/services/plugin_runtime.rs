@@ -9,13 +9,14 @@
 //! 与 Dart 侧 `_resolveBundleJs` 的降级顺序一致。
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use breeze_core::qjs::{self, QjsRuntimeBuilder};
 use serde_json::Value;
 use serde_json::json;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, RwLock};
 
 use crate::db::Db;
 use crate::db::plugins;
@@ -30,6 +31,21 @@ const DEBUG_BUNDLE_TTL: Duration = Duration::from_secs(5);
 /// `getInfo` 一次性解析使用的 runtime 名（与 Dart `callGetInfoByGlobalQjs` 同源语义）。
 const INSPECT_RUNTIME: &str = "plugin_inspect";
 
+/// 插件声明「图片需要禁漫反混淆」的函数名，返回裸 `true` 才算数。
+const JM_CHECK_FN: &str = "isJm";
+
+/// 一次图片拉取的参数。
+#[derive(Clone, Copy, Debug)]
+pub struct ImageFetch<'a> {
+    pub uuid: &'a str,
+    pub runtime_name: &'a str,
+    pub url: &'a str,
+    /// 插件给这张图附带的参数（部分图源靠它换取真实地址），原样透传。
+    pub extern_data: &'a Value,
+    pub timeout_ms: u64,
+    pub task_group: &'a str,
+}
+
 /// 一次图片拉取的结果。
 #[derive(Clone, Debug)]
 pub struct FetchedImage {
@@ -37,12 +53,38 @@ pub struct FetchedImage {
     pub status_code: Option<u16>,
 }
 
+impl FetchedImage {
+    /// 图源明确表示资源不存在：重试没有意义（与 App 的判定一致）。
+    pub fn is_not_found(&self) -> bool {
+        matches!(self.status_code, Some(404 | 422))
+    }
+
+    /// 图源返回的错误状态码（404 / 422 见 [`Self::is_not_found`]）。
+    pub fn error_status(&self) -> Option<u16> {
+        self.status_code
+            .filter(|status| !(200..300).contains(status))
+    }
+}
+
+/// `init` 的执行状态。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InitState {
+    Running,
+    Done,
+    /// 失败不记忆：下一次调用会重试。
+    Failed,
+}
+
 /// 已安装 runtime 的状态。
 #[derive(Clone, Debug)]
 struct RuntimeState {
     revision: String,
-    init_done: bool,
+    init: InitState,
 }
+
+/// 单个 runtime 的状态槽：安装过程持有写锁，天然合并并发首调，
+/// 又不会让一个插件的编译挡住其它插件。
+type RuntimeSlot = Arc<RwLock<Option<RuntimeState>>>;
 
 /// 调试 bundle 的短期缓存。
 #[derive(Clone, Debug)]
@@ -55,8 +97,10 @@ struct DebugBundle {
 #[derive(Debug)]
 pub struct PluginService {
     db: Db,
-    runtimes: Mutex<HashMap<String, RuntimeState>>,
+    runtimes: Mutex<HashMap<String, RuntimeSlot>>,
     debug_bundles: Mutex<HashMap<String, DebugBundle>>,
+    /// `isJm()` 探测结果，按「runtime + revision」记忆。
+    jm_checks: Mutex<HashMap<String, bool>>,
 }
 
 impl PluginService {
@@ -65,6 +109,7 @@ impl PluginService {
             db,
             runtimes: Mutex::new(HashMap::new()),
             debug_bundles: Mutex::new(HashMap::new()),
+            jm_checks: Mutex::new(HashMap::new()),
         }
     }
 
@@ -72,8 +117,9 @@ impl PluginService {
         &self.db
     }
 
-    /// 确认 runtime 已加载当前脚本并跑过 `init`。
+    /// 确认 runtime 已加载当前脚本，并在后台跑 `init`。
     ///
+    /// `init` 只做 URL 测速 / 登录预热，与 App 一样不阻塞、失败也不影响实际调用。
     /// 返回本次使用的 script revision，便于调用方在日志里对齐。
     pub async fn ensure_ready(&self, uuid: &str, runtime_name: &str) -> Result<String> {
         let info =
@@ -86,63 +132,49 @@ impl PluginService {
             bail!("plugin {uuid} has no script");
         }
 
-        // 快路径：已有 runtime 且 revision 一致。
-        if self
-            .runtimes
-            .lock()
-            .await
-            .get(runtime_name)
-            .is_some_and(|state| state.revision == revision && state.init_done)
-        {
-            return Ok(revision);
-        }
-
-        // 安装（同一把锁串行化，避免并发首调重复编译同一份 bundle）。
-        let mut runtimes = self.runtimes.lock().await;
-        if runtimes
-            .get(runtime_name)
-            .is_some_and(|state| state.revision == revision && state.init_done)
-        {
-            return Ok(revision);
-        }
-        QjsRuntimeBuilder::new(runtime_name)
-            .filesystem(false)
-            .bundle(uuid, script)
-            .build()
-            .await
-            .with_context(|| format!("failed to install bundle for plugin {uuid}"))?;
-        runtimes.insert(
-            runtime_name.to_string(),
-            RuntimeState {
-                revision: revision.clone(),
-                init_done: false,
-            },
+        let slot = Arc::clone(
+            self.runtimes
+                .lock()
+                .await
+                .entry(runtime_name.to_string())
+                .or_default(),
         );
-        drop(runtimes);
-
-        // `init` 只等跑完：插件没导出 init 视为成功（与 Dart 侧语义一致）。
-        match qjs::qjs_task_call(
-            runtime_name.to_string(),
-            String::new(),
-            false,
-            None,
-            None,
-            "init".to_string(),
-            "{}".to_string(),
-        )
-        .await
+        // 快路径：已有 runtime、revision 一致且 init 不需要重试。
+        if slot
+            .read()
+            .await
+            .as_ref()
+            .is_some_and(|state| state.revision == revision && state.init != InitState::Failed)
         {
-            Ok(_) => {}
-            Err(error) if is_missing_function(&error) => {
-                tracing::debug!("plugin {uuid} has no init(): {error}");
-            }
-            Err(error) => {
-                return Err(error).context("plugin init failed");
-            }
+            return Ok(revision);
         }
 
-        if let Some(state) = self.runtimes.lock().await.get_mut(runtime_name) {
-            state.init_done = true;
+        let mut state = slot.write().await;
+        if !state
+            .as_ref()
+            .is_some_and(|state| state.revision == revision)
+        {
+            QjsRuntimeBuilder::new(runtime_name)
+                .filesystem(false)
+                .bundle(uuid, script)
+                .build()
+                .await
+                .with_context(|| format!("failed to install bundle for plugin {uuid}"))?;
+            *state = Some(RuntimeState {
+                revision: revision.clone(),
+                init: InitState::Failed,
+            });
+        }
+        if let Some(state) = state.as_mut()
+            && state.init == InitState::Failed
+        {
+            state.init = InitState::Running;
+            tokio::spawn(run_init(
+                Arc::clone(&slot),
+                uuid.to_string(),
+                runtime_name.to_string(),
+                revision.clone(),
+            ));
         }
         Ok(revision)
     }
@@ -272,23 +304,32 @@ impl PluginService {
         Ok(value)
     }
 
-    /// 通过插件拉取一张图片。
+    /// 通过插件拉取一张图片的原始字节。
     ///
-    /// `deobfuscate = true` 时结果会先过禁漫反混淆再返回。
-    pub async fn fetch_image(
-        &self,
-        uuid: &str,
-        runtime_name: &str,
-        url: &str,
-        timeout_ms: u64,
-        deobfuscate: bool,
-        task_group: &str,
-    ) -> Result<FetchedImage> {
+    /// 图源返回的 HTTP 状态码由 [`FetchedImage`] 带出，不在这里转成错误：
+    /// 「不存在」与「暂时失败」对调用方是两种处理方式。
+    pub async fn fetch_image(&self, request: ImageFetch<'_>) -> Result<FetchedImage> {
+        let ImageFetch {
+            uuid,
+            runtime_name,
+            url,
+            extern_data,
+            timeout_ms,
+            task_group,
+        } = request;
         self.ensure_ready(uuid, runtime_name).await?;
+
+        let mut extern_data = extern_data.as_object().cloned().unwrap_or_default();
+        extern_data
+            .entry("priority")
+            .or_insert_with(|| Value::from(0));
+        if !task_group.is_empty() {
+            extern_data.insert("taskGroupKey".to_string(), Value::from(task_group));
+        }
         let args = json!({
             "url": url,
             "timeoutMs": timeout_ms,
-            "extern": {},
+            "extern": extern_data,
         });
         let raw = qjs::qjs_fetch_image(
             runtime_name.to_string(),
@@ -304,19 +345,38 @@ impl PluginService {
 
         let result = qjs::decode_fetch_image_result(&raw)
             .with_context(|| format!("failed to decode fetchImageBytes result for {url}"))?;
-        if let Some(error) = result.error {
+        let image = FetchedImage {
+            bytes: result.bytes,
+            status_code: result.status_code,
+        };
+        if let Some(error) = result.error
+            && !image.is_not_found()
+        {
             bail!("fetchImageBytes error for {url}: {error}");
         }
-        let bytes = if deobfuscate && !result.bytes.is_empty() {
-            breeze_core::decode::deobfuscate_image_bytes(result.bytes, 0, url)
-                .with_context(|| format!("failed to deobfuscate image {url}"))?
-        } else {
-            result.bytes
+        Ok(image)
+    }
+
+    /// 该插件的正文图片是否需要禁漫反混淆：`uuid 命中 || isJm() === true`。
+    ///
+    /// 插件没实现 `isJm` 时调用会抛错，这是常态，一律视为 false。
+    pub async fn needs_deobfuscation(&self, uuid: &str, runtime_name: &str) -> bool {
+        if uuid == breeze_core::builtin_plugins::JM_PLUGIN_UUID {
+            return true;
+        }
+        let Ok(revision) = self.ensure_ready(uuid, runtime_name).await else {
+            return false;
         };
-        Ok(FetchedImage {
-            bytes,
-            status_code: result.status_code,
-        })
+        let key = format!("{runtime_name}::{revision}");
+        if let Some(cached) = self.jm_checks.lock().await.get(&key) {
+            return *cached;
+        }
+        let is_jm = self
+            .call_json(uuid, runtime_name, JM_CHECK_FN, &json!({}), "")
+            .await
+            .is_ok_and(|value| value == Value::Bool(true));
+        self.jm_checks.lock().await.insert(key, is_jm);
+        is_jm
     }
 
     /// 释放 runtime（插件被删除 / 升级时使用）。
@@ -335,9 +395,43 @@ impl PluginService {
     }
 }
 
+/// 后台执行一次 `init`；runtime 期间被换掉时丢弃结果。
+async fn run_init(slot: RuntimeSlot, uuid: String, runtime_name: String, revision: String) {
+    let result = qjs::qjs_task_call(
+        runtime_name,
+        String::new(),
+        false,
+        None,
+        None,
+        "init".to_string(),
+        "{}".to_string(),
+    )
+    .await;
+    let outcome = match result {
+        Ok(_) => InitState::Done,
+        Err(error) if is_missing_function(&error) => {
+            tracing::debug!("plugin {uuid} has no init()");
+            InitState::Done
+        }
+        Err(error) => {
+            tracing::warn!("plugin {uuid} init failed (calls are not affected): {error:#}");
+            InitState::Failed
+        }
+    };
+    if let Some(state) = slot.write().await.as_mut()
+        && state.revision == revision
+    {
+        state.init = outcome;
+    }
+}
+
+/// 插件没有导出被调用的函数。
+///
+/// 真正的原因通常裹在错误链里层，且运行时与 JS 引擎的措辞不同，
+/// 因此检查整条错误链。
 fn is_missing_function(error: &anyhow::Error) -> bool {
-    let text = error.to_string().to_lowercase();
-    text.contains("is not a function") || text.contains("not a function")
+    let text = format!("{error:#}").to_lowercase();
+    text.contains("not a function") || text.contains("is not function")
 }
 
 #[cfg(test)]
@@ -348,6 +442,9 @@ mod tests {
     fn missing_function_detection() {
         let error = anyhow::anyhow!("TypeError: init is not a function");
         assert!(is_missing_function(&error));
+        let wrapped = anyhow::anyhow!("target is not function: init; type=undefined")
+            .context("qjs task failed");
+        assert!(is_missing_function(&wrapped));
         assert!(!is_missing_function(&anyhow::anyhow!("network down")));
     }
 }

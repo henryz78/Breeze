@@ -10,7 +10,9 @@ use crate::config::Config;
 use crate::db::Db;
 use crate::db::plugins;
 use crate::events::EventBus;
+use crate::routes::db_rpc::RpcTransactions;
 use crate::services::download_worker::DownloadService;
+use crate::services::image_store::ImageStore;
 use crate::services::plugin_runtime::PluginService;
 use crate::services::sync_service::SyncService;
 
@@ -19,7 +21,10 @@ use crate::services::sync_service::SyncService;
 pub struct AppState {
     pub config: Arc<Config>,
     pub db: Arc<Db>,
+    /// Web 端经数据库 RPC 开启的事务。
+    pub db_transactions: RpcTransactions,
     pub plugins: Arc<PluginService>,
+    pub images: Arc<ImageStore>,
     pub downloads: Arc<DownloadService>,
     pub sync: Arc<SyncService>,
     pub events: Arc<EventBus>,
@@ -48,12 +53,14 @@ impl AppState {
         events.attach_db_changes(&db)?;
 
         let plugins = Arc::new(PluginService::new((*db).clone()));
+        let images = Arc::new(ImageStore::new(&config, Arc::clone(&plugins)));
         let downloads = Arc::new(DownloadService::new(
             (*db).clone(),
             Arc::clone(&plugins),
+            Arc::clone(&images),
             Arc::clone(&events),
             config.downloads_root(),
-        ));
+        )?);
 
         // 云同步服务持有服务端设备 ID 与单飞锁；构造时会把 ID 落到 app_meta。
         let sync = Arc::new(SyncService::new((*db).clone(), Arc::clone(&events))?);
@@ -61,7 +68,9 @@ impl AppState {
         Ok(Self {
             config: Arc::new(config),
             db,
+            db_transactions: RpcTransactions::default(),
             plugins,
+            images,
             downloads,
             sync,
             events,

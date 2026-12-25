@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::db::downloads::{self, ChapterRecord};
 use crate::error::{ApiError, ApiResult};
-use crate::services::download_worker::{EnqueueRequest, TaskView};
+use crate::services::download_worker::{DeleteChapterOutcome, EnqueueRequest, TaskView};
 use crate::services::export::{
     ExportEntry, ExportSource, entry_extension, safe_entry_name, stream_zip,
 };
@@ -20,8 +20,8 @@ use crate::state::AppState;
 
 const DEFAULT_LIST_LIMIT: usize = 100;
 const MAX_LIST_LIMIT: usize = 500;
-/// 资产响应缓存一年：文件内容由 hash 路径决定，重新下载会换路径。
-const IMMUTABLE_CACHE: &str = "public, max-age=31536000, immutable";
+/// 资产响应缓存一年（内容由路径决定）；只允许浏览器自己缓存，不进共享缓存。
+const IMMUTABLE_CACHE: &str = "private, max-age=31536000, immutable";
 
 /// `GET /api/v1/downloads/comics`
 #[derive(Debug, Deserialize)]
@@ -62,12 +62,12 @@ pub async fn get_comic(
     let chapters: Vec<Value> = record
         .chapters
         .iter()
-        .map(|chapter| {
+        .map(|record| {
             json!({
-                "key": chapter.key,
-                "title": chapter.title,
-                "order": chapter.order,
-                "pageCount": chapter.page_count(),
+                "key": record.chapter.id,
+                "title": record.chapter.title,
+                "order": record.chapter.order,
+                "pageCount": record.page_count(),
             })
         })
         .collect();
@@ -106,26 +106,27 @@ pub async fn get_chapter(
     State(state): State<AppState>,
     Path((source, comic_id, chapter_key)): Path<(String, String, String)>,
 ) -> ApiResult<Json<Value>> {
-    let (record, chapter) = downloads::get_chapter(&state.db, &source, &comic_id, &chapter_key)?
+    let (record, found) = downloads::get_chapter(&state.db, &source, &comic_id, &chapter_key)?
         .ok_or_else(|| {
             ApiError::not_found(format!(
                 "chapter {chapter_key} of {source}:{comic_id} not found"
             ))
         })?;
+    let chapter = &found.chapter;
     Ok(Json(json!({
         "source": record.source,
         "comicId": record.comic_id,
         "comicTitle": record.title,
         "chapter": {
-            "key": chapter.key,
+            "key": chapter.id,
             "title": chapter.title,
             "order": chapter.order,
-            "pageCount": chapter.page_count(),
-            "pages": chapter.pages.iter().map(|page| json!({
+            "pageCount": found.page_count(),
+            "pages": found.pages.iter().map(|page| json!({
                 "index": page.index,
                 "url": page.url,
                 "path": page.path,
-                "assetUrl": asset_url(&record.source, &record.comic_id, &chapter.key, page.resolved_asset_key()),
+                "assetUrl": asset_url(&record.source, &record.comic_id, &chapter.storage_id, &page.path),
             })).collect::<Vec<_>>(),
         }
     })))
@@ -136,10 +137,7 @@ pub async fn delete_comic(
     State(state): State<AppState>,
     Path((source, comic_id)): Path<(String, String)>,
 ) -> ApiResult<Json<Value>> {
-    let removed = downloads::soft_delete(&state.db, &source, &comic_id)?;
-    let directory = paths::comic_dir(&state.config.downloads_root(), &source, &comic_id);
-    let files_removed = remove_dir(&directory)?;
-    if !removed && !files_removed {
+    if !state.downloads.delete_comic(&source, &comic_id).await? {
         return Err(ApiError::not_found(format!(
             "downloaded comic {source}:{comic_id} not found"
         )));
@@ -148,7 +146,6 @@ pub async fn delete_comic(
         "deleted": true,
         "source": source,
         "comicId": comic_id,
-        "filesRemoved": files_removed,
     })))
 }
 
@@ -157,34 +154,22 @@ pub async fn delete_chapter(
     State(state): State<AppState>,
     Path((source, comic_id, chapter_key)): Path<(String, String, String)>,
 ) -> ApiResult<Json<Value>> {
-    let record = downloads::get(&state.db, &source, &comic_id)?.ok_or_else(|| {
-        ApiError::not_found(format!("downloaded comic {source}:{comic_id} not found"))
-    })?;
-    let remaining: Vec<ChapterRecord> = record
-        .chapters
-        .iter()
-        .filter(|chapter| chapter.key != chapter_key)
-        .cloned()
-        .collect();
-    if remaining.len() == record.chapters.len() {
+    let outcome = state
+        .downloads
+        .delete_chapter(&source, &comic_id, &chapter_key)
+        .await
+        .map_err(|error| ApiError::conflict(error.to_string()))?;
+    if outcome == DeleteChapterOutcome::NotFound {
         return Err(ApiError::not_found(format!(
             "chapter {chapter_key} of {source}:{comic_id} not found"
         )));
     }
-    downloads::update_chapters(&state.db, &source, &comic_id, &remaining)?;
-    let directory = paths::chapter_dir(
-        &state.config.downloads_root(),
-        &source,
-        &comic_id,
-        &chapter_key,
-    );
-    let files_removed = remove_dir(&directory)?;
     Ok(Json(json!({
         "deleted": true,
         "source": source,
         "comicId": comic_id,
         "chapterKey": chapter_key,
-        "filesRemoved": files_removed,
+        "wholeComicDeleted": outcome == DeleteChapterOutcome::WholeComicDeleted,
     })))
 }
 
@@ -306,7 +291,7 @@ pub async fn export_comic(
             record
                 .chapters
                 .iter()
-                .filter(|chapter| wanted.contains(&chapter.key.as_str()))
+                .filter(|chapter| wanted.iter().any(|key| chapter.chapter.matches(key)))
                 .collect()
         }
         _ => record.chapters.iter().collect(),
@@ -330,20 +315,22 @@ pub async fn export_comic(
         let folder = format!(
             "{:03} - {}",
             chapter_index + 1,
-            safe_entry_name(&chapter.title, &chapter.key)
+            safe_entry_name(&chapter.chapter.title, &chapter.chapter.id)
         );
         for page in &chapter.pages {
-            if page.asset.trim().is_empty() {
+            let Ok(path) = paths::download_asset_path(
+                &root,
+                &source,
+                &comic_id,
+                &chapter.chapter.storage_id,
+                &page.path,
+            ) else {
                 continue;
-            }
-            let path = root.join(page.asset.replace('/', std::path::MAIN_SEPARATOR_STR));
-            if !paths::is_within_root(&root, &path) {
-                continue;
-            }
+            };
             if !path.is_file() {
                 continue;
             }
-            let extension = entry_extension(page.resolved_asset_key(), &path);
+            let extension = entry_extension(&page.path, &path);
             entries.push(ExportEntry {
                 name: format!("{folder}/{:03}.{extension}", page.index.saturating_add(1)),
                 source: ExportSource::File(path),
@@ -399,8 +386,22 @@ pub(crate) fn content_disposition(file_name: &str) -> HeaderValue {
 
 /// `GET /api/v1/downloads/tasks`
 pub async fn list_tasks(State(state): State<AppState>) -> ApiResult<Json<Value>> {
-    let tasks = state.downloads.list().await;
+    let tasks = state.downloads.list().await?;
     Ok(Json(json!({ "items": tasks, "count": tasks.len() })))
+}
+
+/// `POST /api/v1/downloads/queue/cancel`：按 `DownloadTask.id` 取消单章任务。
+#[derive(Debug, Deserialize)]
+pub struct CancelQueueRequest {
+    pub ids: Vec<i64>,
+}
+
+pub async fn cancel_queue(
+    State(state): State<AppState>,
+    Json(request): Json<CancelQueueRequest>,
+) -> ApiResult<Json<Value>> {
+    let cancelled = state.downloads.cancel_ids(&request.ids).await?;
+    Ok(Json(json!({ "cancelled": cancelled })))
 }
 
 /// `POST /api/v1/downloads/tasks`
@@ -496,19 +497,6 @@ fn build_etag(len: u64, bytes: &[u8]) -> String {
         hash = hash.wrapping_mul(1099511628211).wrapping_add(*byte as u64);
     }
     format!("\"{len:x}-{hash:x}\"")
-}
-
-fn remove_dir(directory: &std::path::Path) -> ApiResult<bool> {
-    if !directory.exists() {
-        return Ok(false);
-    }
-    std::fs::remove_dir_all(directory).map_err(|error| {
-        ApiError::internal(anyhow::anyhow!(
-            "failed to remove {}: {error}",
-            directory.display()
-        ))
-    })?;
-    Ok(true)
 }
 
 #[cfg(test)]
