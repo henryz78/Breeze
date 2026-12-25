@@ -50,13 +50,10 @@ class _ReadModeSection extends ConsumerWidget {
     final globalSettingNotifier = ref.read(
       globalSettingNotifierProvider.notifier,
     );
-    final isDesktopPlatform =
-        !kIsWeb &&
-        (BreezePlatform.isWindows ||
-            BreezePlatform.isLinux ||
-            BreezePlatform.isMacOS);
+    // 横屏锁定与状态栏由系统控制，浏览器改不了。
+    final canControlSystemUi = !isWeb && !BreezePlatform.isDesktop;
     final isMobilePlatform =
-        !kIsWeb && (BreezePlatform.isAndroid || BreezePlatform.isIOS || isOhos);
+        BreezePlatform.isMobile || isOhos || BreezePlatform.isMobileBrowser;
     // 本漫 tab 读有效值：无覆盖时显示的即全局值，不搞特殊状态；
     // 点选即写覆盖（点当前高亮的值 = 再确认一次，无变化不写库）。
     final effective = ref.watchTargetReadSetting();
@@ -112,7 +109,7 @@ class _ReadModeSection extends ConsumerWidget {
           ),
         ]),
         // 横屏阅读是设备级开关，只写全局；本漫 tab 里隐藏。
-        if (!isDesktopPlatform &&
+        if (canControlSystemUi &&
             onLandscapeChanged != null &&
             !context.isEditingPerComic)
           _SettingsSwitchTile(
@@ -126,7 +123,7 @@ class _ReadModeSection extends ConsumerWidget {
               onLandscapeChanged!(value);
             },
           ),
-        if (!isDesktopPlatform)
+        if (canControlSystemUi)
           _SettingsSwitchTile(
             title: t.reader.showStatusBar,
             subtitle: t.reader.showStatusBarSubtitle,

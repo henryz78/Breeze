@@ -54,6 +54,17 @@ abstract final class BreezePlatform {
   /// `window_manager` / `tray_manager` 等原生插件。
   static bool get isDesktopWebSafe => isDesktop;
 
+  /// 电脑上的浏览器：有鼠标滚轮与键盘，交互与桌面端相同。
+  ///
+  /// Web 上 [defaultTargetPlatform] 由浏览器标识推断（iPad 会识别为 iOS）。
+  static bool get isDesktopBrowser => isWeb && !isMobileBrowser;
+
+  /// 手机、平板上的浏览器。
+  static bool get isMobileBrowser =>
+      isWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
   /// OpenHarmony / HarmonyOS（Flutter OH fork，官方 Flutter 下恒为 false）。
   static bool get isOhos => system_info.operatingSystem == 'ohos';
 

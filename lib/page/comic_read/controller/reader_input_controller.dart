@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -61,10 +60,7 @@ class ReaderInputController {
   Timer? _zoomDecodeDebounceTimer;
 
   bool get _isDesktopPlatform =>
-      !kIsWeb &&
-      (BreezePlatform.isWindows ||
-          BreezePlatform.isLinux ||
-          BreezePlatform.isMacOS);
+      BreezePlatform.isDesktop || BreezePlatform.isDesktopBrowser;
 
   void setActionController(ReaderActionController controller) {
     actionController = controller;
@@ -154,7 +150,9 @@ class ReaderInputController {
   }
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
-    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.f11) {
+    if (_isDesktopPlatform &&
+        event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.f11) {
       unawaited(_onToggleDesktopFullscreen());
       return KeyEventResult.handled;
     }
@@ -265,20 +263,16 @@ class ReaderInputController {
   }
 
   void _onPointerSignal(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent || !_isDesktopPlatform) return;
-
-    final newCtrlPressed =
-        HardwareKeyboard.instance.logicalKeysPressed.contains(
-          LogicalKeyboardKey.controlLeft,
-        ) ||
-        HardwareKeyboard.instance.logicalKeysPressed.contains(
-          LogicalKeyboardKey.controlRight,
-        );
-
-    if (_isCtrlPressed != newCtrlPressed) {
-      _isCtrlPressed = newCtrlPressed;
-      onRefreshState();
+    if (!_isDesktopPlatform) return;
+    // 浏览器把 Ctrl+滚轮和触控板捏合都报告成缩放事件，等同按住 Ctrl。
+    if (event is PointerScaleEvent) {
+      _updateCtrlPressed(true);
+      return;
     }
+    if (event is! PointerScrollEvent) return;
+
+    final newCtrlPressed = HardwareKeyboard.instance.isControlPressed;
+    _updateCtrlPressed(newCtrlPressed);
 
     final readMode = ref.readEffectiveReadMode();
     if (!newCtrlPressed && readMode != 0) {
@@ -288,6 +282,12 @@ class ReaderInputController {
         actionController.onPageActionPrev();
       }
     }
+  }
+
+  void _updateCtrlPressed(bool value) {
+    if (_isCtrlPressed == value) return;
+    _isCtrlPressed = value;
+    onRefreshState();
   }
 
   void _onTransformationChanged() {

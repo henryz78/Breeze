@@ -599,6 +599,16 @@ Future<void> _initWebServices() async {
     await globalSettingStore.setLocale(globalSettingStore.state.locale);
   }
 
+  final logAddress = globalSettingStore.state.logAddress;
+  if (logAddress.trim().isNotEmpty && !kDebugMode) {
+    logger = Logger(
+      printer: TersePrettyPrinter(),
+      filter: MyAlwaysLogFilter(),
+      output: RemoteOutput(Uri.base.resolve('/api/v1/runtime/log').toString()),
+    );
+    setSimplifyPluginErrorDisplay(enabled: true);
+  }
+
   _startupStage = '加载简繁词典';
   try {
     // 显示用的词典必须先就绪；搜索归一化用的在后台加载。
@@ -1186,7 +1196,8 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
 
                   content = Listener(
                     onPointerDown: (PointerDownEvent event) {
-                      if (event.buttons & kBackMouseButton != 0) {
+                      // 浏览器自己会把侧键当作后退，再处理一次就连退两层。
+                      if (!isWeb && event.buttons & kBackMouseButton != 0) {
                         appRouter.maybePop();
                       }
                     },

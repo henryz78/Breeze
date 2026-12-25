@@ -58,12 +58,18 @@ class ReaderLifecycleController {
 
   /// 在 [State.initState] 中调用，完成除各子控制器创建外的初始化工作。
   void init() {
+    _desktopFullscreenService.fullscreenNotifier.addListener(
+      _onFullscreenChanged,
+    );
     _initMenuVisibilitySubscription();
     _postFrameBootstrap();
   }
 
   /// 在 [State.dispose] 中调用，释放本控制器及协调相关资源。
   Future<void> dispose() async {
+    _desktopFullscreenService.fullscreenNotifier.removeListener(
+      _onFullscreenChanged,
+    );
     await _menuVisibleSubscription?.cancel();
     autoReadController.dispose();
     systemUiController.dispose();
@@ -72,6 +78,14 @@ class ReaderLifecycleController {
       await _restoreDesktopFullscreen();
     }
     historyController.stop();
+  }
+
+  /// 浏览器里可以按 Esc 直接退出全屏，不经过 [toggleDesktopFullscreen]。
+  void _onFullscreenChanged() {
+    final value = _desktopFullscreenService.fullscreenNotifier.value;
+    if (!isWeb || !_mounted || value == _isDesktopFullscreen) return;
+    _isDesktopFullscreen = value;
+    onRefreshState();
   }
 
   /// 标记页面已成功 bootstrap 初始阅读状态。

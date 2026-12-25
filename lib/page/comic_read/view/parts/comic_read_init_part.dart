@@ -2,13 +2,10 @@ part of '../comic_read.dart';
 
 extension _ComicReadInitPart on _ComicReadPageState {
   bool get _isDesktopPlatform =>
-      !kIsWeb &&
-      (BreezePlatform.isWindows ||
-          BreezePlatform.isLinux ||
-          BreezePlatform.isMacOS);
+      BreezePlatform.isDesktop || BreezePlatform.isDesktopBrowser;
 
   bool get _isMobilePlatform =>
-      !kIsWeb && (BreezePlatform.isAndroid || BreezePlatform.isIOS);
+      BreezePlatform.isMobile || BreezePlatform.isMobileBrowser;
 
   // 初始化输入控制器：键盘、手势、缩放。
   void _initInputController() {
