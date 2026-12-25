@@ -43,7 +43,22 @@ pub async fn install(
     if request.uuid.trim().is_empty() {
         return Err(ApiError::bad_request("uuid is required"));
     }
-    let info = plugins::install(&state.db, &request)?;
+    let info = if request.script.trim().is_empty() {
+        Map::new()
+    } else {
+        match state.plugins.inspect_script(&request.script).await {
+            Ok(Value::Object(mut info)) => match info.remove("data") {
+                Some(Value::Object(data)) => data,
+                _ => info,
+            },
+            Ok(_) => Map::new(),
+            Err(error) => {
+                tracing::warn!("failed to read info of plugin {}: {error:#}", request.uuid);
+                Map::new()
+            }
+        }
+    };
+    let info = plugins::install(&state.db, &request, info)?;
     state.plugins.drop_runtime(request.uuid.trim()).await;
     Ok(Json(json!({ "plugin": info })))
 }

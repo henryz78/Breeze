@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 use xxhash_rust::xxh3::xxh3_128;
 
 use crate::db::Db;
+use crate::download_model::text;
 
 pub const INFO_TABLE: &str = "PluginInfo";
 pub const SCRIPT_TABLE: &str = "PluginScript";
@@ -102,13 +103,23 @@ pub fn now_millis() -> i64 {
 }
 
 /// 安装或升级插件（元数据由 `getInfoJson` 驱动）。
-pub fn install(db: &Db, request: &InstallRequest) -> Result<PluginInfo> {
-    let info = json!({
-        "name": request.name.clone().unwrap_or_else(|| request.uuid.clone()),
-        "uuid": request.uuid,
-        "version": request.version.clone().unwrap_or_default(),
-    });
-    install_with_info(db, request, info)
+///
+/// `info` 是插件 `getInfo()` 的结果，首页、云收藏等入口靠里面的标志位判断；
+/// 请求里写明的名称与版本优先。
+pub fn install(db: &Db, request: &InstallRequest, info: Map<String, Value>) -> Result<PluginInfo> {
+    let mut info = info;
+    info.insert("uuid".to_string(), json!(request.uuid.trim()));
+    for (key, value, fallback) in [
+        ("name", &request.name, request.uuid.as_str()),
+        ("version", &request.version, ""),
+    ] {
+        if let Some(value) = value {
+            info.insert(key.to_string(), json!(value));
+        } else {
+            info.entry(key).or_insert_with(|| json!(fallback));
+        }
+    }
+    install_with_info(db, request, Value::Object(info))
 }
 
 fn install_with_info(db: &Db, request: &InstallRequest, info: Value) -> Result<PluginInfo> {
@@ -138,7 +149,7 @@ fn install_with_info(db: &Db, request: &InstallRequest, info: Value) -> Result<P
         ),
         &[
             Value::String(uuid.to_string()),
-            Value::String(request.version.clone().unwrap_or_default()),
+            json!(text(info.get("version"))),
             json!(inserted_at),
             json!(now),
             json!(i64::from(request.is_enabled)),
@@ -416,6 +427,7 @@ mod tests {
                 debug_url: None,
                 is_enabled: true,
             },
+            Map::new(),
         )
         .unwrap();
         assert_eq!(info.name, "Test");

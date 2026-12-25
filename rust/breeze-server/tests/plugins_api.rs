@@ -49,13 +49,15 @@ async fn plugin_install_config_patch_delete_roundtrip() {
             "uuid": uuid,
             "name": "Config Test",
             "version": "0.0.1",
-            "script": "module.exports = { getInfo: () => ({name: 'Config Test'}) };",
+            "script": "module.exports = { getInfo: () => ({name: 'x', haveHome: true}) };",
         }),
     )
     .await;
     assert_eq!(installed.status, StatusCode::OK);
     assert_eq!(installed.json()["plugin"]["uuid"], json!(uuid));
     let listed = common::get(&router, "/api/v1/plugins").await.json();
+    assert_eq!(listed["items"][0]["info"]["name"], json!("Config Test"));
+    assert_eq!(listed["items"][0]["info"]["haveHome"], json!(true));
     assert_eq!(listed["items"][0]["hasScript"], json!(true));
     assert!(
         listed["items"][0].get("script").is_none(),
