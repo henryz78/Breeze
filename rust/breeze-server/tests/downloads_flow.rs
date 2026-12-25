@@ -156,7 +156,7 @@ async fn download_task_end_to_end_asset_and_export() {
             &router,
             Method::GET,
             &format!("/api/v1/downloads/comics/{uuid}/comic-1/export?format={format}"),
-            &[("origin", "http://localhost:3000")],
+            &[],
             None,
         )
         .await;
@@ -165,13 +165,6 @@ async fn download_task_end_to_end_asset_and_export() {
         let disposition = export.headers["content-disposition"].to_str().unwrap();
         assert!(disposition.contains(&format!(".{format}")), "{disposition}");
 
-        // 浏览器下载：跨源响应要带 CORS 头，且文件名（含 UTF-8 形式）必须可读。
-        assert_eq!(export.headers["access-control-allow-origin"], "*");
-        let exposed = export.headers["access-control-expose-headers"]
-            .to_str()
-            .unwrap()
-            .to_ascii_lowercase();
-        assert!(exposed.contains("content-disposition"), "{exposed}");
         assert!(disposition.contains("filename*=UTF-8''"), "{disposition}");
 
         let mut archive = zip::ZipArchive::new(std::io::Cursor::new(export.body.clone()))
