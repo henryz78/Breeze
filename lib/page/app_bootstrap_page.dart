@@ -105,7 +105,8 @@ class _AppBootstrapViewState extends ConsumerState<AppBootstrapView> {
     final settingNotifier = ref.read(globalSettingNotifierProvider.notifier);
     final globalSetting = settingNotifier.currentState;
     final appLockSetting = globalSetting.appLockSetting;
-    if (appLockSetting.enabled && appLockSetting.isReady) {
+    // 网页用登录密码保护，也没有应用锁的设置入口；从备份带来的应用锁不生效。
+    if (!isWeb && appLockSetting.enabled && appLockSetting.isReady) {
       updateStatus(t.appBootstrap.verifyGesture);
       final unlockResult = await showGestureUnlockDialog(
         context,

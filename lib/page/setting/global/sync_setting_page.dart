@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -39,6 +41,7 @@ class _SyncSettingPageState extends ConsumerState<SyncSettingPage> {
   String? _serverStatusError;
   bool _serverBusy = false;
   bool _serverTesting = false;
+  Timer? _serverStatusReload;
 
   @override
   void initState() {
@@ -49,6 +52,19 @@ class _SyncSettingPageState extends ConsumerState<SyncSettingPage> {
         if (mounted) _loadServerStatus();
       });
     }
+  }
+
+  @override
+  void dispose() {
+    _serverStatusReload?.cancel();
+    super.dispose();
+  }
+
+  void _reloadServerStatusLater() {
+    _serverStatusReload?.cancel();
+    _serverStatusReload = Timer(const Duration(milliseconds: 600), () {
+      if (mounted) unawaited(_loadServerStatus());
+    });
   }
 
   /// 拉取服务端同步状态；失败时保留上一次的值并把错误记下来。
@@ -253,6 +269,11 @@ class _SyncSettingPageState extends ConsumerState<SyncSettingPage> {
     // 客户端侧的 WebDAV / S3 会被 CORS 挡住），因此这里只读状态、触发动作；
     // 开关与凭据仍然写回服务端 `UserSetting`，让服务端排期器立即生效。
     if (AppClientModeStore.isServerMode) {
+      // 状态卡片读的是服务端已保存的配置，配置写回后要重新读取。
+      ref.listen(
+        globalSettingNotifierProvider.select((state) => state.syncSetting),
+        (_, _) => _reloadServerStatusLater(),
+      );
       return SettingPageShell(
         title: t.settings.sync,
         child: ListView(

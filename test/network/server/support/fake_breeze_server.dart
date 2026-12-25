@@ -253,8 +253,10 @@ class FakeBreezeServer {
         final config = (decoded is Map ? decoded['config'] : null) is Map
             ? Map<String, dynamic>.from(decoded['config'] as Map)
             : <String, dynamic>{};
-        pluginConfigs[uuid] = config;
-        return _ok(<String, dynamic>{'config': config});
+        // 与服务端一致：按键合并。
+        final merged = {...?pluginConfigs[uuid], ...config};
+        pluginConfigs[uuid] = merged;
+        return _ok(<String, dynamic>{'config': merged});
       }
     }
 

@@ -111,16 +111,14 @@ class _GlobalSettingPageState extends ConsumerState<GlobalSettingPage> {
                             '${t.realSr.autoUpscale} · ${t.realSr.modelManagementSection}',
                         onTap: () => _openSubPage(const RealSrSettingRoute()),
                       ),
-                    // 墨水屏刷新依赖原生平台通道，浏览器里没有对应能力。
-                    if (!isWeb)
-                      settingCategoryTile(
-                        icon: Icons.tablet_mac_outlined,
-                        title: t.settings.eink,
-                        subtitle: state.eInkSetting.enabled
-                            ? '${t.settings.einkEnabled} · ${state.eInkSetting.refreshMode.label}'
-                            : t.settings.einkSubtitle,
-                        onTap: () => _openSubPage(const EInkSettingRoute()),
-                      ),
+                    settingCategoryTile(
+                      icon: Icons.tablet_mac_outlined,
+                      title: t.settings.eink,
+                      subtitle: state.eInkSetting.enabled
+                          ? '${t.settings.einkEnabled} · ${state.eInkSetting.refreshMode.label}'
+                          : t.settings.einkSubtitle,
+                      onTap: () => _openSubPage(const EInkSettingRoute()),
+                    ),
                   ]),
                 ],
               );

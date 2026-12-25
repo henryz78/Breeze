@@ -792,9 +792,7 @@ class _ServerNetworkSectionState extends State<ServerNetworkSection> {
     return settingActionTile(
       icon: Icons.router_outlined,
       title: t.settings.serverNetworkProxy,
-      subtitle: network.proxy.isEmpty
-          ? t.settings.serverNetworkProxyHint
-          : network.proxy,
+      subtitle: network.proxy.isEmpty ? t.common.disabled : network.proxy,
       onTap: _saving
           ? null
           : () async {
@@ -815,7 +813,7 @@ class _ServerNetworkSectionState extends State<ServerNetworkSection> {
       icon: Icons.vpn_lock_outlined,
       title: t.settings.serverNetworkSocks5,
       subtitle: network.socks5Proxy.isEmpty
-          ? t.settings.serverNetworkSocks5Hint
+          ? t.common.disabled
           : network.socks5Proxy,
       onTap: _saving
           ? null

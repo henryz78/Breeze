@@ -187,6 +187,22 @@ void main() {
       },
     );
 
+    test('测试连接时可以带上还没保存的配置', () async {
+      server.routes['/api/v1/sync/run'] = (_) =>
+          _json(<String, dynamic>{'status': _statusJson(lastStatus: 'idle')});
+
+      await client.runServerSync(
+        mode: ServerSyncMode.test,
+        syncSetting: {'syncServiceType': 'webdav'},
+      );
+
+      final body = jsonDecode(server.requestTo('/api/v1/sync/run').body);
+      expect(body, {
+        'mode': 'test',
+        'syncSetting': {'syncServiceType': 'webdav'},
+      });
+    });
+
     test('未指定 syncSettings / syncPlugins 时不写入请求体', () async {
       server.routes['/api/v1/sync/run'] = (_) =>
           _json(<String, dynamic>{'status': _statusJson()});

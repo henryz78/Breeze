@@ -38,8 +38,10 @@ class AppearanceSettingPage extends ConsumerWidget {
           settingCardGroup([
             _languageTile(context, state, notifier),
             _systemTheme(state, notifier),
-            if (!isOhos) _dynamicColor(state, notifier),
-            if (isOhos || !state.dynamicColor) changeThemeColor(context),
+            // 浏览器读不到系统的强调色。
+            if (!isOhos && !isWeb) _dynamicColor(state, notifier),
+            if (isOhos || isWeb || !state.dynamicColor)
+              changeThemeColor(context),
             _fontSettings(context),
           ]),
           settingSectionTitle(

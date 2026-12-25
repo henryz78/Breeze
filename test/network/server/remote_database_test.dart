@@ -94,6 +94,14 @@ void main() {
     );
     expect(jsonDecode(loaded), 'abc');
 
+    // 只提交改动的键，插件自己写入的其它键不受影响。
+    final request = server.requests.lastWhere(
+      (item) => item.request.method == 'PUT',
+    );
+    expect(jsonDecode(request.body), {
+      'config': {'token': 'abc'},
+    });
+
     // 键不存在时返回调用方给的兜底值。
     final missing = await db.loadPluginConfigValueJson(
       'uuid-1',

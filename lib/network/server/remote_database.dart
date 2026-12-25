@@ -337,9 +337,8 @@ class RemoteDatabase implements Database {
     String key,
     String valueJson,
   ) async {
-    final config = await client.getPluginConfig(pluginName);
-    config[key] = _decodeJson(valueJson);
-    await client.putPluginConfig(pluginName, config);
+    // 服务端按键合并；只提交改动的键，避免用旧值覆盖插件刚写入的登录信息。
+    await client.putPluginConfig(pluginName, {key: _decodeJson(valueJson)});
     return valueJson;
   }
 

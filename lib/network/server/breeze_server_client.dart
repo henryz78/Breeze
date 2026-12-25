@@ -826,6 +826,21 @@ class BreezeServerClient {
     'locale': locale,
   });
 
+  /// `POST /api/v1/runtime/decompress`：浏览器没有可用的 brotli 解码接口。
+  Future<Uint8List> decompressBrotli(List<int> data) async {
+    final response = await _http
+        .post(
+          _requireUri('$breezeServerApiPrefix/runtime/decompress'),
+          headers: const <String, String>{
+            'content-type': 'application/octet-stream',
+          },
+          body: data,
+        )
+        .timeout(requestTimeout);
+    if (response.statusCode != 200) _decodeJsonObject(response);
+    return response.bodyBytes;
+  }
+
   // ---------------- 下载库 ----------------
 
   /// `GET /api/v1/downloads/comics`
@@ -1578,10 +1593,13 @@ class BreezeServerClient {
   /// [mode] 取 `auto` / `upload` / `forceUpload` / `download` / `test`。
   /// 失败时抛 [ServerSyncException]，[ServerSyncException.isDecryptionFailure]
   /// 为真时 UI 应提示检查加密密钥或改用 [ServerSyncMode.forceUpload]。
+  ///
+  /// [syncSetting] 只用于 [ServerSyncMode.test]：测试还没保存的配置。
   Future<ServerSyncRunResult> runServerSync({
     String mode = ServerSyncMode.auto,
     bool? syncSettings,
     bool? syncPlugins,
+    Map<String, dynamic>? syncSetting,
   }) async {
     final uri = _requireUri('$breezeServerApiPrefix/sync/run');
     final response = await _http
@@ -1594,6 +1612,7 @@ class BreezeServerClient {
             'mode': mode,
             'syncSettings': ?syncSettings,
             'syncPlugins': ?syncPlugins,
+            'syncSetting': ?syncSetting,
           }),
         )
         .timeout(requestTimeout);

@@ -192,9 +192,8 @@ void updateGlobalSettingSnapshot(GlobalSettingState value) {
   _globalSettingState = value;
 }
 
-/// 桌面平台（含 Web）：滚动条可以靠鼠标悬停重新唤出并拖动。
+/// 桌面平台（含电脑浏览器）：滚动条可以靠鼠标悬停重新唤出并拖动。
 bool get isDesktopScrollbarPlatform {
-  if (kIsWeb) return true;
   return defaultTargetPlatform == TargetPlatform.windows ||
       defaultTargetPlatform == TargetPlatform.linux ||
       defaultTargetPlatform == TargetPlatform.macOS;

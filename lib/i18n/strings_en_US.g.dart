@@ -582,7 +582,7 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	@override String get serverStorageClearSubtitle => 'Only server cache and temp files are removed; downloads and the database are kept';
 	@override String serverStorageCleared({required Object size}) => 'Server cache cleared: ${size}';
 	@override String serverStorageClearFailed({required Object error}) => 'Failed to clear server cache: ${error}';
-	@override String get syncServerModeNotice => 'In full C/S mode data lives only on the server and syncing is handled there; client-side WebDAV / S3 sync is disabled.';
+	@override String get syncServerModeNotice => 'Sync runs on the server and currently covers comic data only; turn on settings and plugin sync below if you need them.';
 	@override String get syncServerCardTitle => 'Server cloud sync';
 	@override String get syncServerCardSubtitle => 'Sync runs on breeze-server, so outbound requests use the server\'s proxy / DoH / TLS settings.';
 	@override String get syncServerStatus => 'Status';
@@ -2543,7 +2543,7 @@ extension on TranslationsEnUs {
 			'settings.serverStorageClearSubtitle' => 'Only server cache and temp files are removed; downloads and the database are kept',
 			'settings.serverStorageCleared' => ({required Object size}) => 'Server cache cleared: ${size}',
 			'settings.serverStorageClearFailed' => ({required Object error}) => 'Failed to clear server cache: ${error}',
-			'settings.syncServerModeNotice' => 'In full C/S mode data lives only on the server and syncing is handled there; client-side WebDAV / S3 sync is disabled.',
+			'settings.syncServerModeNotice' => 'Sync runs on the server and currently covers comic data only; turn on settings and plugin sync below if you need them.',
 			'settings.syncServerCardTitle' => 'Server cloud sync',
 			'settings.syncServerCardSubtitle' => 'Sync runs on breeze-server, so outbound requests use the server\'s proxy / DoH / TLS settings.',
 			'settings.syncServerStatus' => 'Status',

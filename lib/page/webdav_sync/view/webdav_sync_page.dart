@@ -1,9 +1,14 @@
+import 'dart:convert';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:markdown_widget/widget/markdown_block.dart';
+import 'package:zephyr/config/client_mode/app_client_mode.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/network/server/breeze_server_client.dart';
+import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/page/webdav_sync/webdav_sync.dart';
 import 'package:zephyr/provider/global_setting_provider.dart';
@@ -352,15 +357,41 @@ class _WebDavSyncPageState extends ConsumerState<WebDavSyncPage> {
     };
   }
 
+  /// 同步由服务端执行，连接也要从服务端测：浏览器直连会被跨域限制拦下，
+  /// 而且网盘可能只有服务端访问得到。
+  Future<void> _testFromServer(
+    SyncSettingState Function(SyncSettingState current) applyForm,
+  ) async {
+    final current = ref.read(globalSettingNotifierProvider).syncSetting;
+    await ServerSession.instance.requireClient.runServerSync(
+      mode: ServerSyncMode.test,
+      syncSetting:
+          jsonDecode(jsonEncode(applyForm(current))) as Map<String, dynamic>,
+    );
+  }
+
   Future<void> _testWebDavServer() async {
     final closeLoading = _showConnectingDialog(t.webdavSync.connectingWebdav);
 
     try {
-      await testWebDavServer(
-        _webdavHost.text.trim(),
-        _webdavUsername.text.trim(),
-        _webdavPassword.text,
-      );
+      if (AppClientModeStore.isServerMode) {
+        await _testFromServer(
+          (current) => current.copyWith(
+            syncServiceType: SyncServiceType.webdav,
+            webdavSetting: current.webdavSetting.copyWith(
+              host: _webdavHost.text.trim(),
+              username: _webdavUsername.text.trim(),
+              password: _webdavPassword.text,
+            ),
+          ),
+        );
+      } else {
+        await testWebDavServer(
+          _webdavHost.text.trim(),
+          _webdavUsername.text.trim(),
+          _webdavPassword.text,
+        );
+      }
 
       closeLoading();
 
@@ -408,16 +439,35 @@ class _WebDavSyncPageState extends ConsumerState<WebDavSyncPage> {
     final closeLoading = _showConnectingDialog(t.webdavSync.connectingS3);
 
     try {
-      await testS3Server(
+      S3SettingState applyForm(S3SettingState current) => current.copyWith(
         endpoint: _s3Endpoint.text.trim(),
         accessKey: _s3AccessKey.text.trim(),
         secretKey: _s3SecretKey.text,
         bucket: _s3Bucket.text.trim(),
+        region: _s3Region.text.trim(),
         useSSL: _s3UseSSL,
         port: port,
         pathStyle: _s3PathStyle,
-        region: _s3Region.text.trim(),
       );
+      if (AppClientModeStore.isServerMode) {
+        await _testFromServer(
+          (current) => current.copyWith(
+            syncServiceType: SyncServiceType.s3,
+            s3Setting: applyForm(current.s3Setting),
+          ),
+        );
+      } else {
+        await testS3Server(
+          endpoint: _s3Endpoint.text.trim(),
+          accessKey: _s3AccessKey.text.trim(),
+          secretKey: _s3SecretKey.text,
+          bucket: _s3Bucket.text.trim(),
+          useSSL: _s3UseSSL,
+          port: port,
+          pathStyle: _s3PathStyle,
+          region: _s3Region.text.trim(),
+        );
+      }
 
       closeLoading();
 
@@ -427,18 +477,7 @@ class _WebDavSyncPageState extends ConsumerState<WebDavSyncPage> {
         globalSettingNotifierProvider.notifier,
       );
       globalSettingNotifier.updateSyncSetting(
-        (current) => current.copyWith(
-          s3Setting: current.s3Setting.copyWith(
-            endpoint: _s3Endpoint.text.trim(),
-            accessKey: _s3AccessKey.text.trim(),
-            secretKey: _s3SecretKey.text,
-            bucket: _s3Bucket.text.trim(),
-            region: _s3Region.text.trim(),
-            useSSL: _s3UseSSL,
-            port: port,
-            pathStyle: _s3PathStyle,
-          ),
-        ),
+        (current) => current.copyWith(s3Setting: applyForm(current.s3Setting)),
       );
 
       eventBus.fire(const NoticeSync(force: true));

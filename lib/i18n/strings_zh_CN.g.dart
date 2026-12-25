@@ -1499,8 +1499,8 @@ class Translations$settings$zh_CN {
 	/// zh-CN: '清理服务端缓存失败：$error'
 	String serverStorageClearFailed({required Object error}) => '清理服务端缓存失败：${error}';
 
-	/// zh-CN: '完整 C/S 模式下数据只存在服务端，云同步交由服务端处理；客户端侧的 WebDAV / S3 在此模式下不启用。'
-	String get syncServerModeNotice => '完整 C/S 模式下数据只存在服务端，云同步交由服务端处理；客户端侧的 WebDAV / S3 在此模式下不启用。';
+	/// zh-CN: '云同步由服务端执行，目前只同步漫画数据；设置与插件的同步可在下方开启。'
+	String get syncServerModeNotice => '云同步由服务端执行，目前只同步漫画数据；设置与插件的同步可在下方开启。';
 
 	/// zh-CN: '服务端云同步'
 	String get syncServerCardTitle => '服务端云同步';
@@ -5820,7 +5820,7 @@ extension on Translations {
 			'settings.serverStorageClearSubtitle' => '只删服务端的缓存与临时文件，下载资产与数据库不受影响',
 			'settings.serverStorageCleared' => ({required Object size}) => '已清理服务端缓存：${size}',
 			'settings.serverStorageClearFailed' => ({required Object error}) => '清理服务端缓存失败：${error}',
-			'settings.syncServerModeNotice' => '完整 C/S 模式下数据只存在服务端，云同步交由服务端处理；客户端侧的 WebDAV / S3 在此模式下不启用。',
+			'settings.syncServerModeNotice' => '云同步由服务端执行，目前只同步漫画数据；设置与插件的同步可在下方开启。',
 			'settings.syncServerCardTitle' => '服务端云同步',
 			'settings.syncServerCardSubtitle' => '同步由 breeze-server 执行，出站请求走服务端的代理 / DoH / TLS 设置。',
 			'settings.syncServerStatus' => '状态',

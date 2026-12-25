@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:http/http.dart' as http;
@@ -33,9 +34,10 @@ class WebRustApi implements RustLibApi {
 
   Future<String> _dictionary(String name) async {
     try {
-      return await (_dictionaries[name] ??= http.read(
-        Uri.base.resolve('opencc/$name.txt'),
-      ));
+      // 静态文件的响应头不带 charset，`http.read` 会按 latin1 解码。
+      return await (_dictionaries[name] ??= http
+          .readBytes(Uri.base.resolve('opencc/$name.txt'))
+          .then(utf8.decode));
     } catch (_) {
       // 下次再试，不缓存失败。
       unawaited(_dictionaries.remove(name));
@@ -52,6 +54,11 @@ class WebRustApi implements RustLibApi {
   @override
   String crateApiSimpleEncodePath({required String path}) =>
       'f_${xxh3Hash128(utf8.encode(path))}';
+
+  @override
+  Future<Uint8List> crateApiSimpleDecompressExtreme({
+    required List<int> data,
+  }) => ServerSession.instance.requireClient.decompressBrotli(data);
 
   // 压缩包的读写由服务端完成，路径与 [ServerFileSystem] 一致。
 
@@ -139,8 +146,8 @@ class WebRustApi implements RustLibApi {
   @override
   String? crateApiSyncDeviceSyncDeviceId() => _deviceId;
 
-  // 下面这些开关作用于本地 Rust 网络栈与 QuickJS。Web 上对应的设置由服务端从
-  // 同一份用户设置里读取并生效，这里不需要做任何事。
+  // 下面这些开关作用于本地 Rust 网络栈与 QuickJS。Web 上网络请求由服务端发出，
+  // 代理、DoH 等用服务端自己的配置（`/runtime/network`），这里不需要做任何事。
 
   @override
   void crateApiQjsSetHttpProxy({required String proxy}) {}
