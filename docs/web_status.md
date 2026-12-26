@@ -1,0 +1,74 @@
+# Web 端现状
+
+给接手 `web` 分支的人看：做到了什么、还有哪些已知问题、哪些路试过不用再试。
+部署见 [`self-hosting.md`](self-hosting.md)，协议见 [`rust/breeze-server/README.md`](../rust/breeze-server/README.md)，
+代码约定见根目录 `AGENTS.md` 的「Web 端与后端服务」。以下结果截至 2026-12-26。
+
+## 完成情况
+
+单用户、密码登录的完整网页版已经可用：插件、搜索、阅读、收藏、历史、下载、追更、同步、备份导入导出。
+界面与业务代码和 App 是同一份。浏览器做不到的功能列在 `self-hosting.md` 的「与 App 的差别」。
+
+## 插件测试结果
+
+30 个插件都测过，有问题的与官方 App（Linux 版）对照过，没有发现「官方能用、Web 端不能用」的：
+
+| 情况 | 插件 |
+|------|------|
+| 插件本身过期，官方也一样 | hitomi（图片打不开）、Toomics |
+| 测试环境连不上，未能验证 | 漫画柜、蛙漫3、包子漫画 Plus |
+| 需要账号，未能验证 | 哔咔漫画、NoyAcg |
+| 需要先填自己的服务器地址 | WebDAV 漫画 |
+
+其余能用，部分有源站或插件自身的小毛病。
+
+## 已知问题
+
+- 插件设置里的「内存缓存」改动后，要停用再启用插件才生效。
+- 部分错误提示会带上 `breeze-server [404]:` 这样的前缀。
+- 启动时控制台偶尔有一条 `RenderBox was not laid out`，界面没有异常。
+- 自动阅读时修改设置曾崩溃过一次，没能复现。
+- `test262` 的 Temporal 用例有 335 个不通过，是 temporal-polyfill 自身不支持的部分，不是回归。
+
+## 资源占用
+
+服务端启动约 14 MB；30 个插件全部搜索后约 150 MB，闲置 10 分钟后插件会释放，降到约 40 MB。
+镜像下载约 81 MB。浏览器打开首页约 520 MB，桌面端长时间看漫画约 1150 MB。
+
+已经做过的优化：
+
+- 限制 glibc 内存池数量并主动归还内存（`services/memory.rs`）
+- 闲置插件自动释放（`services/plugin_runtime.rs`）
+- 插件的宿主脚本只编译一次、所有插件共用，Temporal 用到才加载（`rquickjs_playground/src/web_runtime.rs`）
+- Web 图片解码缓存上限 100 MB（`lib/main.dart`）
+- 运行镜像从 `scratch` 拼装，大文件只留压缩版（`Dockerfile`、`script/web/package.sh`）
+
+试过或评估过，不值得做的：
+
+| 方案 | 结论 |
+|------|------|
+| fat LTO | 程序只小 4.5 MB，编译多花约 3 分钟 |
+| jemalloc / mimalloc | jemalloc 与现方案接近，mimalloc 更费内存，都要多一个依赖 |
+| 预编译插件脚本 | 内存没有下降；大插件的内存花在自带的标签翻译词典上 |
+| 去掉中日韩字体 | 省 38 MB，但部分文字会显示成方块 |
+| 移植到 Cloudflare Workers | 服务端接近重写，且需要付费版；只想外网访问时用 Cloudflare Tunnel 即可 |
+
+## 本地跑测试
+
+```bash
+# 服务端
+cargo test --manifest-path rust/Cargo.toml -p breeze-core -p breeze-server
+
+# 插件引擎；兼容性用例需要先安装依赖
+(cd rust/rquickjs_playground/pnpm_demo && pnpm install --frozen-lockfile)
+(cd rust/rquickjs_playground && cargo test --lib)
+
+# 界面（Linux）：要能找到本机编译的 libwindcore.so，否则会大量失败
+LD_LIBRARY_PATH=$PWD/build/native_assets/linux flutter test
+
+# 镜像
+docker build -t breeze-web:test . && script/web/smoke_test.sh breeze-web:test
+```
+
+编译本机库时不要中途打断：残留的增量缓存会导致链接报错 `undefined hidden symbol`，
+删掉 `.dart_tool/hooks_runner` 重新编译即可。

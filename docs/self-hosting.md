@@ -21,6 +21,28 @@ docker compose up -d
 
 插件不预装，与 App 一致，登录后在「发现 → 插件商店」安装。
 
+### 装在自己的电脑上
+
+Windows 与 macOS 先安装并启动 [Docker Desktop](https://www.docker.com/products/docker-desktop/)。
+不需要下载源码，一条命令就能启动：
+
+```bash
+docker run -d --name breeze --restart unless-stopped -p 8080:8080 -v breeze_data:/data ghcr.io/henryz78/breeze-web:latest
+```
+
+然后打开 `http://localhost:8080` 设置密码。同一局域网的手机用 `http://<电脑的局域网 IP>:8080` 访问；
+只想本机使用时，把 `-p 8080:8080` 换成 `-p 127.0.0.1:8080:8080`。电脑关机或睡眠时无法访问。
+
+用这种方式安装的，更新时先拉取新镜像、删掉旧容器，再执行一次上面的命令，数据在 `breeze_data` 卷里，不会丢：
+
+```bash
+docker pull ghcr.io/henryz78/breeze-web:latest
+docker rm -f breeze
+```
+
+需要代理才能访问漫画站时，登录后在「设置 → 内容与网络」里填写代理地址。容器里的 `127.0.0.1` 是容器自己，
+代理软件装在同一台电脑上时要填 `host.docker.internal`，并在代理软件里允许局域网连接。
+
 ### 更新
 
 ```bash

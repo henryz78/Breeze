@@ -359,7 +359,8 @@ dart ./script/build/sign_ohos_hap.dart \
 ### 5.5 Web 端与后端服务（breeze-server）
 
 Web 端 = `flutter build web` + `rust/breeze-server`：界面与业务代码和 App 是同一份，数据库、文件、
-插件运行时、图片与下载都在服务端。部署见 `docs/self-hosting.md`，协议见 `rust/breeze-server/README.md`。
+插件运行时、图片与下载都在服务端。部署见 `docs/self-hosting.md`，协议见 `rust/breeze-server/README.md`，
+已知问题与做过的取舍见 `docs/web_status.md`。
 
 - **数据库**：Web 端的 Dart 数据库调用经 `/api/v1/db/{name}` 执行 `breeze_core::db::repos` 的同名函数；
   改动仓库函数签名后运行 `dart script/codegen/db_rpc_generate.dart` 重新生成接口表。
