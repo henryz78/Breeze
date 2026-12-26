@@ -89,7 +89,7 @@ Web 端没有本地数据库、文件系统与插件运行时，下面几组接�
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/api/v1/health` | 版本、schema 版本、运行时长、数据目录 |
+| GET | `/api/v1/health` | 版本、schema 版本、运行时长；登录后才返回数据目录 |
 | GET | `/api/v1/collections` | 用户数据表清单（字段白名单 / 是否软删除） |
 
 ### 插件与在线代理
@@ -184,8 +184,8 @@ TLS 设置。写入顺序是「先应用到全局 HTTP 客户端，成功后再�
 | GET | `/api/v1/downloads/comics?limit=&offset=` | 轻量列表（不含 `chapters` / `detailJson`） |
 | GET | `/api/v1/downloads/comics/{source}/{comicId}` | 详情 + 章节摘要 |
 | GET | `/api/v1/downloads/comics/{source}/{comicId}/chapters/{chapterKey}` | 章节分页 + `assetUrl` |
-| DELETE | `/api/v1/downloads/comics/{source}/{comicId}` | 软删除记录 + 清理目录 |
-| DELETE | `/api/v1/downloads/comics/{source}/{comicId}/chapters/{chapterKey}` | 删除单章 + 清理目录 |
+| DELETE | `/api/v1/downloads/comics/{source}/{comicId}` | 取消未完成任务，删除记录与文件，书架链接留墓碑供同步 |
+| DELETE | `/api/v1/downloads/comics/{source}/{comicId}/chapters/{chapterKey}` | 删除单章与文件；该章还有未完成任务时拒绝 |
 | GET | `/api/v1/downloads/assets?source=&comicId=&chapterId=&path=` | 图片字节，带 `Content-Type` / `ETag` / `Cache-Control: immutable` |
 | GET | `/api/v1/downloads/comics/{source}/{comicId}/export?format=zip\|cbz&chapters=a,b` | **流式** Store 模式 ZIP/CBZ（不落临时文件） |
 
@@ -211,19 +211,21 @@ TLS 设置。写入顺序是「先应用到全局 HTTP 客户端，成功后再�
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/api/v1/downloads/tasks` | 全部任务（内存队列） |
+| GET | `/api/v1/downloads/tasks` | 全部任务，按整本漫画汇总 |
 | POST | `/api/v1/downloads/tasks` | `{source, comicId, title?, chapters?, deobfuscate?, imageTimeoutMs?}` → `202` |
-| POST | `/api/v1/downloads/tasks/{taskKey}/cancel` | 请求取消（运行中会在下一页检查点退出） |
-| POST | `/api/v1/downloads/tasks/{taskKey}/retry` | 重新入队 |
-| DELETE | `/api/v1/downloads/tasks/{taskKey}` | 从队列移除（仅限已结束任务） |
+| POST | `/api/v1/downloads/tasks/{taskKey}/cancel` | 取消整本的未完成任务 |
+| POST | `/api/v1/downloads/tasks/{taskKey}/retry` | 重跑已结束的任务：有失败的章节只重试失败的，否则全部重下 |
+| DELETE | `/api/v1/downloads/tasks/{taskKey}` | 从队列移除（仅限已结束任务），不删文件 |
+| POST | `/api/v1/downloads/queue/cancel` | `{ids}` → `{cancelled}`，按 `DownloadTask.id` 取消单章任务 |
 
-`taskKey` = `{source}:{comicId}`（非路径安全字符替换为 `_`）。同一本漫画只有一个任务：
-重复 `POST` 时若任务仍在**排队**，新请求的 `chapters` 会并进原任务（任一侧为空表示整本，
-不参与合并）；任务已**运行**时直接返回既有任务，客户端要追加章节需要先取消再重新入队。
+队列就是 SQLite 的 `DownloadTask` 表，一行一章，格式与 App 相同。Web 端直接往表里写任务，
+服务端发现后开始下载，关掉浏览器也不影响；重启后未完成的任务自动续下，已存好的图片直接复用。
 
-worker 串行执行：
-调 `getComicDetail` → `getChapter` → `fetchImageBytes` 逐页下载（禁漫插件自动反混淆）
-→ 原子写盘 → 提交 `UnifiedComicDownload`。
+上面的 `/tasks` 接口把同一本漫画的各章汇总成一个任务，`taskKey` = `{source}:{comicId}`
+（非路径安全字符替换为 `_`）。`POST` 不带 `chapters` 表示整本，这本已有未完成的任务时
+直接返回现有任务；带 `chapters` 时会补上队列里缺的章节，不用先取消。
+
+任务逐章执行，章内图片按插件声明的并发下载（禁漫自动反混淆），完成后写入 `UnifiedComicDownload`。
 
 ### 实时事件（WebSocket）
 
@@ -348,19 +350,27 @@ src/
 ├── main.rs                  # 参数解析 + 启动 + 优雅退出
 ├── lib.rs                   # 模块导出与 app(state)
 ├── config.rs                # CLI / 环境变量 / 默认值 / 路径
-├── state.rs                 # AppState：db + plugins + downloads + events
+├── state.rs                 # AppState：各服务与共享状态
+├── download_model.rs        # 下载章节与记录的数据规则，与 App 一致（无 IO）
 ├── error.rs                 # ApiError → 统一 JSON 错误
 ├── events.rs                # 广播总线 + ChangeBus 桥接
 ├── db/
 │   ├── mod.rs               # Db：打开、迁移、JSON 参数化读写
 │   ├── plugins.rs           # PluginInfo / PluginScript / PluginConfig
 │   ├── downloads.rs         # UnifiedComicDownload 与 chapters JSON
+│   ├── download_tasks.rs    # DownloadTask 下载队列的状态迁移
+│   ├── settings.rs          # app_meta 里的服务端设置
 │   └── userdata.rs          # 十张表的 TableSpec + 通用读写
 ├── services/
+│   ├── auth.rs              # 密码、会话与登录限制
+│   ├── files.rs             # Web 端的文件操作
+│   ├── image_store.rs       # 图片读取：已下载 → 缓存 → 在线拉取
+│   ├── log_forward.rs       # 日志转发
+│   ├── memory.rs            # 归还空闲内存、释放闲置插件
 │   ├── plugin_runtime.rs    # 懒安装 bundle / init / call / fetchImage / debugUrl
 │   ├── plugin_fetch.rs      # 插件远端抓取（云列表 / 资源 / npm / release）
 │   ├── storage.rs           # 服务端存储统计与缓存清理
-│   ├── download_worker.rs   # 内存队列 + worker + 进度事件
+│   ├── download_worker.rs   # 下载队列 worker + 进度事件
 │   ├── download_worker/device_download.rs # 下载到本机（不落盘）
 │   ├── sync_service.rs      # 设备 ID / 块元数据 / 同步执行 / 状态机 / 自动排期
 │   ├── export.rs            # 流式 ZIP/CBZ

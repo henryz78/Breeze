@@ -115,8 +115,8 @@ docker compose restart
 - 设置 `BREEZE_TRUST_PROXY=1`。磁盘小时再加 `BREEZE_DOWNLOAD_TARGET=device` 与 `BREEZE_CACHE_LIMIT_MB`；
 - 关闭 scale-to-zero，否则闲置后追更、同步等后台任务会停下。
 
-实例固定使用创建时的镜像，CI 上传后不会自动更新：要把实例的镜像重新设为
-`<组织>/breeze-web:latest` 再启动。数据在卷里，不受影响。
+实例固定使用创建时的镜像，CI 上传后不会自动更新，只重启也不会换版本：要先停止实例，把镜像重新设为
+`<组织>/breeze-web:latest`，再启动。数据在卷里，不受影响。
 
 忘记密码时，给实例加上环境变量 `BREEZE_PASSWORD` 再重启，就会换成新密码并退出所有设备；
 去掉它再重启后，密码不变，又可以在网页上修改。
