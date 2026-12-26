@@ -73,11 +73,11 @@ jobs:
           cache: true
 
       # 测试会调用本机的 libwindcore.so，由 Flutter 按 rust-toolchain.toml 编译。
-      - name: 安装 Rust 与 libclang
+      - name: 安装 Rust、libclang 与 GTK
         run: |
           (cd rust && rustup toolchain install)
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libclang-dev
+          sudo apt-get install -y --no-install-recommends libclang-dev libgtk-3-dev
 
       - run: flutter pub get --enforce-lockfile
 
