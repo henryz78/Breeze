@@ -33,33 +33,20 @@ Future<void> prefetchChapterImageSizes({
   }
 
   if (isWeb) {
-    // 图片在服务端，一次问齐整章。
-    try {
-      final sizes = await ServerSession.instance.requireClient.fetchImageSizes(
-        uuid: from,
-        items: [
-          for (final doc in docs)
-            (
-              path: doc.path,
-              comicId: comicId,
-              chapterId: chapterId,
-              storageChapterId: doc.storageChapterId.trim(),
-            ),
-        ],
+    final sizes = await fetchServerImageSizes(
+      docs: docs,
+      comicId: comicId,
+      from: from,
+      chapterId: chapterId,
+    );
+    if (imageSizeCubit.isClosed) return;
+    for (final entry in sizes.entries) {
+      final cacheIndex = resolveStableSizeCacheIndex(
+        chapterOrder: chapterOrder,
+        localPageIndex: entry.key,
       );
-      if (imageSizeCubit.isClosed) return;
-      for (final (index, size) in sizes.indexed) {
-        final cacheIndex = resolveStableSizeCacheIndex(
-          chapterOrder: chapterOrder,
-          localPageIndex: index,
-        );
-        if (size == null || imageSizeCubit.getSize(cacheIndex).isCached) {
-          continue;
-        }
-        report(cacheIndex, Size(size.width.toDouble(), size.height.toDouble()));
-      }
-    } catch (e, st) {
-      logger.w('预取图片尺寸失败', error: e, stackTrace: st);
+      if (imageSizeCubit.getSize(cacheIndex).isCached) continue;
+      report(cacheIndex, entry.value);
     }
     return;
   }
@@ -95,5 +82,36 @@ Future<void> prefetchChapterImageSizes({
       logger.e(e, stackTrace: st);
       // 单张失败不影响其余图片。
     }
+  }
+}
+
+/// Web：一次问齐服务端已有图片的原始尺寸，键为章节内页索引；失败时返回空表。
+Future<Map<int, Size>> fetchServerImageSizes({
+  required List<Doc> docs,
+  required String comicId,
+  required String from,
+  required String chapterId,
+}) async {
+  try {
+    final sizes = await ServerSession.instance.requireClient.fetchImageSizes(
+      uuid: from,
+      items: [
+        for (final doc in docs)
+          (
+            path: doc.path,
+            comicId: comicId,
+            chapterId: chapterId,
+            storageChapterId: doc.storageChapterId.trim(),
+          ),
+      ],
+    );
+    return {
+      for (final (index, size) in sizes.indexed)
+        if (size != null && size.width > 0 && size.height > 0)
+          index: Size(size.width.toDouble(), size.height.toDouble()),
+    };
+  } catch (e, st) {
+    logger.w('获取图片尺寸失败', error: e, stackTrace: st);
+    return const {};
   }
 }

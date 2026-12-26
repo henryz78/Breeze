@@ -15,6 +15,7 @@ import 'package:zephyr/page/comic_read/cubit/reader_cubit.dart';
 import 'package:zephyr/page/comic_read/model/normal_comic_ep_info.dart';
 import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 class ComicReadSuccessWidget extends ConsumerStatefulWidget {
   final String comicId;
@@ -66,10 +67,18 @@ class _ComicReadSuccessWidgetState
   void initState() {
     super.initState();
     _pageKeys = _buildPageKeys();
-    _persistedSizeFuture = ImageSizeCacheStore(
-      sourceTag: widget.from,
-      pageKeys: _pageKeys,
-    ).readIndexedSizes(pageKeys: _pageKeys, count: widget.epInfo.length);
+    // 尺寸要在列表显示前就位：恢复阅读位置之后上方的页再变高，会把位置挤回前几页。
+    _persistedSizeFuture = isWeb
+        ? fetchServerImageSizes(
+            docs: widget.epInfo.docs,
+            comicId: widget.comicId,
+            from: widget.from,
+            chapterId: widget.epInfo.epId,
+          )
+        : ImageSizeCacheStore(
+            sourceTag: widget.from,
+            pageKeys: _pageKeys,
+          ).readIndexedSizes(pageKeys: _pageKeys, count: widget.epInfo.length);
   }
 
   @override
@@ -83,7 +92,17 @@ class _ComicReadSuccessWidgetState
           return const Center(child: CircularProgressIndicator());
         }
 
-        final persistedSize = snapshot.data ?? const <int, Size>{};
+        var persistedSize = snapshot.data ?? const <int, Size>{};
+        if (isWeb) {
+          // 服务端给的是原始尺寸，换算成当前渲染宽度。
+          final contentWidth = _resolveContentWidth(context, readSetting);
+          persistedSize = persistedSize.map(
+            (index, size) => MapEntry(
+              index,
+              Size(contentWidth, contentWidth * size.height / size.width),
+            ),
+          );
+        }
         return BlocProvider(
           create: (_) => ImageSizeCubit.create(
             defaultWidth: width,
@@ -165,7 +184,7 @@ class _ComicReadSuccessWidgetState
   // 章节就绪后在后台预解析本地图片尺寸，让列表项高度提前就位，
   // 减少阅读过程中占位高度 → 真实高度的布局跳变。
   void _scheduleInitialPrefetch(BuildContext innerContext) {
-    if (_initialPrefetchStarted) return;
+    if (isWeb || _initialPrefetchStarted) return;
     _initialPrefetchStarted = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !innerContext.mounted) return;
