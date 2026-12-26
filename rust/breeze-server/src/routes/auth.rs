@@ -112,7 +112,7 @@ pub async fn login(
 ) -> ApiResult<Response> {
     let token = state
         .auth
-        .login(request.password, client_ip(&extensions))
+        .login(request.password, client_ip(&state, &extensions, &headers))
         .await?;
     Ok(session_response(&token, &headers))
 }
@@ -155,7 +155,7 @@ pub async fn change_password(
         .change_password(
             request.current_password,
             request.new_password,
-            client_ip(&extensions),
+            client_ip(&state, &extensions, &headers),
         )
         .await?;
     Ok(session_response(&token, &headers))
@@ -180,10 +180,22 @@ fn session_response(token: &str, headers: &HeaderMap) -> Response {
         .into_response()
 }
 
-fn client_ip(extensions: &Extensions) -> Option<IpAddr> {
+fn client_ip(state: &AppState, extensions: &Extensions, headers: &HeaderMap) -> Option<IpAddr> {
+    if state.config.trust_proxy
+        && let Some(ip) = forwarded_ip(headers)
+    {
+        return Some(ip);
+    }
     extensions
         .get::<ConnectInfo<SocketAddr>>()
         .map(|info| info.0.ip())
+}
+
+/// 取最后一个地址：它由离服务端最近的代理写入，前面的可能是访客自己填的。
+fn forwarded_ip(headers: &HeaderMap) -> Option<IpAddr> {
+    let value = headers.get_all("x-forwarded-for").iter().next_back()?;
+    let nearest = value.to_str().ok()?.rsplit(',').next()?;
+    nearest.trim().parse().ok()
 }
 
 fn unauthorized(reason: &'static str, message: &str) -> ApiError {

@@ -166,6 +166,36 @@ async fn repeated_failures_are_throttled() {
 }
 
 #[tokio::test]
+async fn throttling_uses_the_visitor_address_only_behind_a_trusted_proxy() {
+    let guess = async |router: &Router, forwarded: &str| {
+        let headers = [("x-forwarded-for", forwarded)];
+        let body = json!({ "password": "guess" });
+        post(router, "/api/v1/auth/login", &headers, body)
+            .await
+            .status
+    };
+    for (trust_proxy, other_visitor) in [
+        (true, StatusCode::UNAUTHORIZED),
+        (false, StatusCode::TOO_MANY_REQUESTS),
+    ] {
+        let config = Config {
+            password: Some(PASSWORD.to_string()),
+            trust_proxy,
+            ..secure_config()
+        };
+        let router = app(AppState::new(config).unwrap());
+        for _ in 0..10 {
+            let status = guess(&router, "203.0.113.1").await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+        // 自己在前面添加地址绕不过限制。
+        let forged = guess(&router, "198.51.100.9, 203.0.113.1").await;
+        assert_eq!(forged, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(guess(&router, "203.0.113.2").await, other_visitor);
+    }
+}
+
+#[tokio::test]
 async fn password_from_the_environment_overrides_the_stored_one() {
     let mut config = secure_config();
     let router = app(AppState::new(config.clone()).unwrap());

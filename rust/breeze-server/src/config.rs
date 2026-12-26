@@ -35,6 +35,8 @@ pub struct Config {
     pub password: Option<String>,
     /// 关闭登录（仅适合前面已有其它认证的部署）。
     pub auth_disabled: bool,
+    /// 前面有反向代理：登录限制按它传来的访客 IP 计算。直接暴露端口时访客可以伪造，不能开。
+    pub trust_proxy: bool,
     /// 下载只存到用户自己的设备，不在服务端落盘。
     pub download_to_device: bool,
     /// 图片缓存的字节上限；网页设置里的上限更小时以网页为准。
@@ -57,6 +59,7 @@ impl Default for Config {
             web_dir: None,
             password: None,
             auth_disabled: false,
+            trust_proxy: false,
             download_to_device: false,
             cache_limit: None,
         }
@@ -100,7 +103,10 @@ impl Config {
             .ok()
             .filter(|password| !password.is_empty());
         if let Ok(flag) = std::env::var("BREEZE_NO_AUTH") {
-            config.auth_disabled = matches!(flag.trim(), "1" | "true" | "yes");
+            config.auth_disabled = parse_flag(&flag);
+        }
+        if let Ok(flag) = std::env::var("BREEZE_TRUST_PROXY") {
+            config.trust_proxy = parse_flag(&flag);
         }
         if let Ok(target) = std::env::var("BREEZE_DOWNLOAD_TARGET") {
             config.download_to_device = parse_download_target(&target)?;
@@ -212,6 +218,10 @@ fn parse_port(raw: &str) -> Result<u16> {
         .with_context(|| format!("invalid port: {raw}"))
 }
 
+fn parse_flag(raw: &str) -> bool {
+    matches!(raw.trim(), "1" | "true" | "yes")
+}
+
 /// 写错时直接报错：悄悄退回默认值会把漫画存进服务器。
 fn parse_download_target(raw: &str) -> Result<bool> {
     match raw.trim() {
@@ -249,6 +259,7 @@ OPTIONS:
     -h, --help            打印本帮助
 
 环境变量 BREEZE_PASSWORD 可指定登录密码（至少 8 位）；不设置时在网页上首次访问时设置。
+环境变量 BREEZE_TRUST_PROXY=1 让登录限制按反向代理传来的访客 IP 计算；直接暴露端口时不要开。
 环境变量 BREEZE_DOWNLOAD_TARGET=device 让下载直接存到用户的设备，不占服务端磁盘；默认 server。
 环境变量 BREEZE_CACHE_LIMIT_MB 限制图片缓存占用的磁盘（MB）。
 ";
