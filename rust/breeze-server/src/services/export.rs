@@ -85,9 +85,8 @@ pub fn comic_entries(
         }
     }
 
-    let extension = |chapter: &str, name: &str| {
-        asset(chapter, name).map(|path| entry_extension(name, &path))
-    };
+    let extension =
+        |chapter: &str, name: &str| asset(chapter, name).map(|path| entry_extension(name, &path));
     let mut entries = info_entries(&record.source, &record.detail, &chapters, extension);
     entries.append(&mut files);
     entries

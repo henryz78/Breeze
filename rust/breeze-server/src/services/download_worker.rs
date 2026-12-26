@@ -528,8 +528,8 @@ impl Inner {
         if source.is_empty() || comic_id.is_empty() {
             bail!("source and comicId are required");
         }
-        let info = plugins::get(&self.db, &source)?
-            .with_context(|| format!("unknown plugin {source}"))?;
+        let info =
+            plugins::get(&self.db, &source)?.with_context(|| format!("unknown plugin {source}"))?;
         if info.is_deleted {
             bail!("plugin {source} is deleted");
         }
