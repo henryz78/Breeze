@@ -233,7 +233,7 @@ void main() {
         expect(error.isDecryptionFailure, isTrue);
         expect(error.isAlreadyRunning, isFalse);
         expect(error.isNotConfigured, isFalse);
-        expect(error.toString(), contains('breeze-server sync'));
+        expect(error.toString(), startsWith('cloud data'));
       }
     });
 

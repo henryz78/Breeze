@@ -44,10 +44,7 @@ class BreezeServerException implements Exception {
   bool get isNotFound => statusCode == 404 || code == 404;
 
   @override
-  String toString() {
-    final status = statusCode == null ? '' : ' [$statusCode]';
-    return 'breeze-server$status: $message';
-  }
+  String toString() => message;
 }
 
 /// `GET /api/v1/health`
@@ -572,10 +569,7 @@ class ServerSyncException implements Exception {
   bool get isNotConfigured => reason == ServerSyncReason.notConfigured;
 
   @override
-  String toString() {
-    final status = statusCode == null ? '' : ' [$statusCode]';
-    return 'breeze-server sync$status: $message';
-  }
+  String toString() => message;
 }
 
 /// `GET /api/v1/sync/status` 的响应。
