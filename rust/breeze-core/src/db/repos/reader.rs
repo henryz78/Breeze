@@ -71,11 +71,11 @@ pub fn preference_count(handle: i64) -> Result<i64> {
 }
 
 pub fn preference_put(handle: i64, record: &Value) -> Result<i64> {
-    repos::put(handle, &PREFERENCE_SPEC, record)
+    repos::put_by_key(handle, &PREFERENCE_SPEC, record)
 }
 
 pub fn preference_put_many(handle: i64, records: &[Value]) -> Result<Vec<i64>> {
-    repos::put_many(handle, &PREFERENCE_SPEC, records)
+    repos::put_many_by_key(handle, &PREFERENCE_SPEC, records)
 }
 
 pub fn preference_remove_all(handle: i64) -> Result<u64> {
@@ -113,11 +113,11 @@ pub fn chapter_count(handle: i64) -> Result<i64> {
 }
 
 pub fn chapter_put(handle: i64, record: &Value) -> Result<i64> {
-    repos::put(handle, &CHAPTER_SPEC, record)
+    repos::put_by_key(handle, &CHAPTER_SPEC, record)
 }
 
 pub fn chapter_put_many(handle: i64, records: &[Value]) -> Result<Vec<i64>> {
-    repos::put_many(handle, &CHAPTER_SPEC, records)
+    repos::put_many_by_key(handle, &CHAPTER_SPEC, records)
 }
 
 pub fn chapter_remove_all(handle: i64) -> Result<u64> {

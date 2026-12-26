@@ -58,11 +58,11 @@ pub fn count(handle: i64) -> Result<i64> {
 }
 
 pub fn put(handle: i64, record: &Value) -> Result<i64> {
-    repos::put(handle, &SPEC, record)
+    repos::put_by_key(handle, &SPEC, record)
 }
 
 pub fn put_many(handle: i64, records: &[Value]) -> Result<Vec<i64>> {
-    repos::put_many(handle, &SPEC, records)
+    repos::put_many_by_key(handle, &SPEC, records)
 }
 
 pub fn remove_all(handle: i64) -> Result<u64> {

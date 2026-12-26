@@ -243,6 +243,46 @@ pub(crate) fn conn_put_many(
         .collect()
 }
 
+/// 单条写入，以 `uniqueKey` 认定是否同一条记录。
+///
+/// 用于键固定为「来源:漫画」的表：调用方手里的 `id` 可能已经过期（云同步会整表
+/// 重写），也可能还没有（另一台设备刚插入了同一本漫画），都应更新现有的那一行。
+pub(crate) fn put_by_key(handle: i64, spec: &EntitySpec, record: &Value) -> Result<i64> {
+    sql::in_transaction(handle, |conn| conn_put_by_key(conn, spec, record))
+}
+
+/// 批量版 [`put_by_key`]，整批一个事务。
+pub(crate) fn put_many_by_key(
+    handle: i64,
+    spec: &EntitySpec,
+    records: &[Value],
+) -> Result<Vec<i64>> {
+    if records.is_empty() {
+        return Ok(Vec::new());
+    }
+    sql::in_transaction(handle, |conn| {
+        records
+            .iter()
+            .map(|record| conn_put_by_key(conn, spec, record))
+            .collect()
+    })
+}
+
+fn conn_put_by_key(conn: &Connection, spec: &EntitySpec, record: &Value) -> Result<i64> {
+    let statement = format!(
+        "SELECT \"id\" FROM {} WHERE \"uniqueKey\"=?",
+        quote(spec.table)
+    );
+    let key = record.get("uniqueKey").cloned().unwrap_or_default();
+    let existing = conn_rows(conn, &statement, &[key])?;
+    let Some(id) = existing.first().and_then(|row| row.get("id")) else {
+        return conn_put(conn, spec, record);
+    };
+    let mut record = record.clone();
+    record["id"] = id.clone();
+    conn_put(conn, spec, &record)
+}
+
 /// `DELETE FROM "table" [WHERE ...]`，返回受影响行数。
 pub(crate) fn delete(
     handle: i64,
@@ -586,6 +626,36 @@ mod tests {
         // 旧负载没有 searchSubscriptions 这一段：按空数组处理，整表清空。
         sync_backup::replace_synced_comic_data(handle, &json!({ "favorites": [] })).unwrap();
         assert_eq!(search_subscriptions::count(handle).unwrap(), 0);
+        close(handle, path);
+    }
+
+    /// 阅读器会一直拿着打开时的历史记录写进度，期间同步可能已经重写整张表。
+    #[test]
+    fn stale_or_missing_ids_update_the_same_history() {
+        let (handle, path) = temp_database("stale_history_id");
+        let history = |id: i64, page: i64| {
+            let at = "2026-01-02T03:04:05.000Z";
+            json!({ "id": id, "uniqueKey": "s:1", "source": "s", "comicId": "1",
+                "title": "t", "description": "", "chapterId": "c", "chapterTitle": "",
+                "chapterOrder": 1, "pageIndex": page, "deleted": false, "schemaVersion": 2,
+                "lastReadAt": at, "createdAt": at, "updatedAt": at,
+                "cover": {}, "creator": {}, "titleMeta": [], "metadata": [] })
+        };
+        let old_id = histories::put(handle, &history(0, 1)).unwrap();
+        sync_backup::replace_synced_comic_data(handle, &json!({ "histories": [history(0, 2)] }))
+            .unwrap();
+        let new_id = histories::get_all(handle).unwrap()[0]["id"].clone();
+        assert_ne!(new_id, json!(old_id));
+
+        assert_eq!(
+            json!(histories::put(handle, &history(old_id, 3)).unwrap()),
+            new_id
+        );
+        let ids = histories::put_many(handle, &[history(0, 4)]).unwrap();
+        assert_eq!(json!(ids[0]), new_id);
+        let all = histories::get_all(handle).unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0]["pageIndex"], json!(4));
         close(handle, path);
     }
 
