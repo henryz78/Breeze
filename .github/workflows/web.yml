@@ -61,6 +61,7 @@ jobs:
   app-test:
     name: 界面测试
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
 
@@ -78,6 +79,12 @@ jobs:
           (cd rust && rustup toolchain install)
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libclang-dev libgtk-3-dev
+
+      # libwindcore.so 的编译结果，Flutter 放在这里；不缓存每次要多编译约 8 分钟。
+      - uses: actions/cache@v6
+        with:
+          path: .dart_tool/hooks_runner
+          key: app-test-native-${{ env.FLUTTER_VERSION }}-${{ hashFiles('rust/**/Cargo.lock', 'rust/rust-toolchain.toml', 'pubspec.lock') }}
 
       - run: flutter pub get --enforce-lockfile
 
