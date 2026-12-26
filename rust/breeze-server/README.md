@@ -21,6 +21,7 @@ cargo run -p breeze-server -- --host 0.0.0.0 --port 8080 --data-dir ./breeze_dat
 | `--web-dir` | `BREEZE_WEB_DIR` | 无 | Web 端静态文件目录，不填则只提供 API |
 | `--no-auth` | `BREEZE_NO_AUTH=1` | 关 | 关闭登录，仅适合前面已有其它认证的部署 |
 | — | `BREEZE_PASSWORD` | 无 | 登录密码（至少 8 位）；不设置时在网页上首次访问时设置 |
+| — | `BREEZE_TRUST_PROXY=1` | 关 | 登录限制按 `X-Forwarded-For` 的最后一个地址计算；仅适合前面有反向代理的部署 |
 | — | `BREEZE_DOWNLOAD_TARGET` | `server` | `device` 时下载由浏览器存到用户的设备，服务端拒绝落盘 |
 | — | `BREEZE_CACHE_LIMIT_MB` | 无 | 图片缓存上限（MB），与网页设置取较小的 |
 
@@ -75,7 +76,7 @@ Web 端没有本地数据库、文件系统与插件运行时，下面几组接�
 |------|------|------|
 | POST | `/api/v1/db/{name}` | 数据库 RPC：`breeze_core::db::repos` 的函数，`{handle, args}`；接口表由 `script/codegen/db_rpc_generate.dart` 生成 |
 | POST | `/api/v1/files/{operation}` | 文件操作（列目录、复制、移动、解压等） |
-| GET/PUT | `/api/v1/files/content` | 读写文件内容 |
+| GET/PUT | `/api/v1/files/content` | 读写文件内容；`PUT` 带 `offset` 时接着已有内容写，用于分块上传 |
 | POST | `/api/v1/plugins/{uuid}/image/sizes` | 批量读取已存在服务端的图片尺寸 |
 | PUT | `/api/v1/runtime/client-info` | 上报客户端版本、语言与时区，供插件读取 |
 | POST | `/api/v1/runtime/decompress` | 解压 brotli 数据（本地安装 `.cjs.br` 插件） |

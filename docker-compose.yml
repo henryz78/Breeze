@@ -11,6 +11,8 @@ services:
     # environment:
     #   # 不设置时，第一次打开网页会让你设置密码。
     #   BREEZE_PASSWORD: "换成你的密码"
+    #   # 放在反向代理后面时打开，登录限制按访客 IP 计算；直接暴露端口时不要开。
+    #   BREEZE_TRUST_PROXY: "1"
     #   # 下载直接存到打开网页的设备，不占服务器磁盘；默认 server（存在服务器）。
     #   BREEZE_DOWNLOAD_TARGET: "device"
     #   # 图片缓存最多占多少 MB。

@@ -93,17 +93,43 @@ docker compose up -d
 
 ### 忘记密码
 
-删除 `auth.json` 后重启，再打开网页重新设置：
+用 `BREEZE_PASSWORD` 指定密码的，改掉它再重新创建容器即可。否则删除 `auth.json` 后重启，再打开网页重新设置：
 
 ```bash
 docker compose exec breeze rm /data/auth.json
 docker compose restart
 ```
 
+## 用 Unikraft Cloud 部署
+
+推送到 `web` 分支时，CI 会顺带把镜像转成 Unikraft 的格式上传到 `<组织>/breeze-web:latest`
+（平台不能直接运行 ghcr 上的镜像）。仓库里需要先设置：
+
+- Secret `UKC_TOKEN`：Unikraft Cloud 的访问令牌，没有时跳过这一步；
+- Variable `UKC_ORG`：组织名。
+
+创建实例时：
+
+- 服务端口 `443:8080/http+tls`，再加 `80:443/http+redirect`；
+- 挂一个卷到 `/data`，否则重建实例后数据会丢；
+- 设置 `BREEZE_TRUST_PROXY=1`。磁盘小时再加 `BREEZE_DOWNLOAD_TARGET=device` 与 `BREEZE_CACHE_LIMIT_MB`；
+- 关闭 scale-to-zero，否则闲置后追更、同步等后台任务会停下。
+
+实例固定使用创建时的镜像，CI 上传后不会自动更新：要把实例的镜像重新设为
+`<组织>/breeze-web:latest` 再启动。数据在卷里，不受影响。
+
+忘记密码时，给实例加上环境变量 `BREEZE_PASSWORD` 再重启，就会换成新密码并退出所有设备；
+去掉它再重启后，密码不变，又可以在网页上修改。
+
+平台限制单次请求最大 8 MB，网页上传大文件时会自动分块。
+
 ## 从外网访问
 
 请放在 HTTPS 反向代理后面，不要直接把 8080 端口暴露到公网。HTTPS 下浏览器才会启用多线程渲染，
-滚动更流畅。反向代理需要支持 WebSocket，并且不能限制上传大小（导入漫画与恢复备份会上传大文件）。
+滚动更流畅。反向代理需要支持 WebSocket，单次请求至少允许 8 MB（网页上传大文件时会分成 4 MB 一块）。
+
+再设置 `BREEZE_TRUST_PROXY=1`，登录限制就按访客的 IP 计算；不设时一个人输错太多次，其他人也要等一分钟才能登录。
+代理必须把访客 IP 写在 `X-Forwarded-For` 的最后（下面两种都可以）。能绕过代理直接访问 8080 端口时不要开，访客可以伪造 IP。
 
 Caddy：
 
@@ -120,6 +146,7 @@ location / {
     proxy_pass http://127.0.0.1:8080;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
