@@ -25,10 +25,12 @@
     fronting,
   } = globalThis.__web;
 
-  // Temporal is installed by 70_temporal.js onto globalThis directly.
-  if (typeof globalThis.Temporal !== "undefined") {
-    globalThis.__web.Temporal = globalThis.Temporal;
-  }
+  // Temporal 按需加载（70_temporal_lazy.js），这里只转发，不能提前读取。
+  Object.defineProperty(globalThis.__web, "Temporal", {
+    configurable: true,
+    enumerable: true,
+    get: () => globalThis.Temporal,
+  });
 
   globalThis.Headers = Headers;
   globalThis.AbortController = AbortController;

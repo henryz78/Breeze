@@ -15,7 +15,7 @@ use tokio::sync::oneshot;
 
 use crate::web_runtime::{
     HttpClientConfig, WebRuntimeOptions, install_host_bindings, native_buffer_take_raw,
-    polyfill_script, timer_drop_evented, timer_start_kind_evented,
+    polyfill_bytecode, timer_drop_evented, timer_start_kind_evented,
 };
 
 /// bundle 分发层：每个上下文求值一次，之后由 Rust 侧按需直接调用。
@@ -611,6 +611,15 @@ fn serialize_js_value<'js>(ctx: &Ctx<'js>, value: JsValue<'js>) -> Result<String
 /// `JS_ReadObject` 得到编译期产物，`JS_EvalFunction` 执行它得到包装函数；
 /// 返回值作为参数直接交给 JS 侧分发函数，不再改写全局变量。
 fn read_bytecode_wrapper<'js>(ctx: &Ctx<'js>, bytecode: &[u8]) -> Result<Function<'js>, String> {
+    Function::from_value(run_bytecode_script(ctx, bytecode)?)
+        .map_err(|e| crate::tr!("bytecode-entry-is-not-a-function", e = e).to_string())
+}
+
+/// 读入并执行一段预编译脚本，返回它的求值结果。
+pub(crate) fn run_bytecode_script<'js>(
+    ctx: &Ctx<'js>,
+    bytecode: &[u8],
+) -> Result<JsValue<'js>, String> {
     let raw = unsafe {
         qjs::JS_ReadObject(
             ctx.as_raw().as_ptr(),
@@ -630,9 +639,7 @@ fn read_bytecode_wrapper<'js>(ctx: &Ctx<'js>, bytecode: &[u8]) -> Result<Functio
     }
 
     // from_raw 接管 evaluated 的所有权，drop 时释放。
-    let value = unsafe { JsValue::from_raw(ctx.clone(), evaluated) };
-    Function::from_value(value)
-        .map_err(|e| crate::tr!("bytecode-entry-is-not-a-function", e = e).to_string())
+    Ok(unsafe { JsValue::from_raw(ctx.clone(), evaluated) })
 }
 
 impl HostRuntime {
@@ -671,11 +678,12 @@ impl HostRuntime {
         let context = AsyncContext::full(runtime)
             .await
             .map_err(|e| crate::tr!("failed-to-initialize-asynccontext", e = e))?;
-        let polyfill = polyfill_script(options);
+        let polyfill = polyfill_bytecode(options).await?;
         context
             .with(|ctx| {
                 install_host_bindings(&ctx, cache_scope_id, options)?;
-                ctx.eval::<(), _>(polyfill.as_str())?;
+                run_bytecode_script(&ctx, &polyfill)
+                    .map_err(|e| rquickjs::Error::new_from_js_message("bytecode", "polyfill", e))?;
                 Ok::<(), rquickjs::Error>(())
             })
             .await

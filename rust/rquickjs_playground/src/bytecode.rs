@@ -119,8 +119,12 @@ pub async fn compile_bundle(
         app_version: app_version.to_string(),
         source_hash: source_fingerprint(source),
     };
-    let payload =
-        compile_script(&script_filename(bundle_name), &wrap_module_source(source)).await?;
+    let payload = compile_script(
+        &script_filename(bundle_name),
+        &wrap_module_source(source),
+        false,
+    )
+    .await?;
     Ok(encode(&header, &payload))
 }
 
@@ -308,6 +312,7 @@ impl<'a> Cursor<'a> {
 struct CompileJob {
     filename: String,
     script: String,
+    strip_source: bool,
     reply: tokio::sync::oneshot::Sender<Result<Vec<u8>, String>>,
 }
 
@@ -345,19 +350,19 @@ fn run_compile_worker(rx: mpsc::Receiver<CompileJob>) {
     };
 
     while let Ok(job) = rx.recv() {
-        let outcome = rt.block_on(compile_job(&job.filename, &job.script));
+        let outcome = rt.block_on(compile_job(&job.filename, &job.script, job.strip_source));
         let _ = job.reply.send(outcome);
     }
 }
 
-async fn compile_job(filename: &str, script: &str) -> Result<Vec<u8>, String> {
+async fn compile_job(filename: &str, script: &str, strip_source: bool) -> Result<Vec<u8>, String> {
     let runtime = AsyncRuntime::new()
         .map_err(|e| crate::tr!("failed-to-initialize-asyncruntime", e = e).to_string())?;
     let context = AsyncContext::full(&runtime)
         .await
         .map_err(|e| crate::tr!("failed-to-initialize-asynccontext", e = e).to_string())?;
     let bytecode = context
-        .with(|ctx| write_compiled_bytecode(&ctx, script, filename))
+        .with(|ctx| write_compiled_bytecode(&ctx, script, filename, strip_source))
         .await;
     drop(context);
     drop(runtime);
@@ -365,12 +370,20 @@ async fn compile_job(filename: &str, script: &str) -> Result<Vec<u8>, String> {
 }
 
 /// 把编译任务投递给全局单 worker，并等待结果。
-async fn compile_script(filename: &str, script: &str) -> Result<Vec<u8>, String> {
+///
+/// `strip_source` 去掉函数源码文本以省内存，代价是 `fn.toString()` 看不到函数体，
+/// 因此只用于宿主自带脚本，不用于插件。
+pub(crate) async fn compile_script(
+    filename: &str,
+    script: &str,
+    strip_source: bool,
+) -> Result<Vec<u8>, String> {
     let (tx, rx) = tokio::sync::oneshot::channel::<Result<Vec<u8>, String>>();
     compile_worker_sender()?
         .send(CompileJob {
             filename: filename.to_owned(),
             script: script.to_owned(),
+            strip_source,
             reply: tx,
         })
         .map_err(|_| crate::tr!("bytecode-compile-thread-exited").to_string())?;
@@ -379,7 +392,12 @@ async fn compile_script(filename: &str, script: &str) -> Result<Vec<u8>, String>
         .map_err(|_| crate::tr!("bytecode-compile-thread-exited").to_string())?
 }
 
-fn write_compiled_bytecode(ctx: &Ctx<'_>, script: &str, filename: &str) -> Result<Vec<u8>, String> {
+fn write_compiled_bytecode(
+    ctx: &Ctx<'_>,
+    script: &str,
+    filename: &str,
+    strip_source: bool,
+) -> Result<Vec<u8>, String> {
     let script_c = CString::new(script)
         .map_err(|e| crate::tr!("bytecode-source-contains-nul", e = e).to_string())?;
     let filename_c = CString::new(filename)
@@ -400,13 +418,17 @@ fn write_compiled_bytecode(ctx: &Ctx<'_>, script: &str, filename: &str) -> Resul
 
     // 编译产物所有权交给 Value，drop 时释放。
     let value = unsafe { JsValue::from_raw(ctx.clone(), raw) };
+    let mut flags = qjs::JS_WRITE_OBJ_BYTECODE;
+    if strip_source {
+        flags |= qjs::JS_WRITE_OBJ_STRIP_SOURCE;
+    }
     let mut size: qjs::size_t = 0;
     let buffer = unsafe {
         qjs::JS_WriteObject(
             ctx.as_raw().as_ptr(),
             &mut size,
             value.as_raw(),
-            qjs::JS_WRITE_OBJ_BYTECODE as ::core::ffi::c_int,
+            flags as ::core::ffi::c_int,
         )
     };
     if buffer.is_null() {

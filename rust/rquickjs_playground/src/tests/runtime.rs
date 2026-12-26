@@ -1456,3 +1456,64 @@ fn runtime_console_all_levels_forwarded_to_http_endpoint() {
     assert!(second["payload"]["tsMs"].is_number());
     assert!(third["payload"]["tsMs"].is_number());
 }
+
+/// Temporal 按需加载：没用到时不加载；三个入口中任一个被用到都能得到完整功能。
+#[test]
+fn temporal_is_loaded_only_when_used() {
+    for (name, expression, expected) in [
+        (
+            "Temporal",
+            r#"Temporal.PlainDate.from("2026-01-31").add({ months: 1 }).toString()"#,
+            "2026-02-28",
+        ),
+        (
+            "__web.Temporal",
+            r#"String(__web.Temporal.Duration.from("PT90M").total("hours"))"#,
+            "1.5",
+        ),
+        (
+            "toTemporalInstant",
+            "new Date(0).toTemporalInstant().toString()",
+            "1970-01-01T00:00:00Z",
+        ),
+        (
+            "DateTimeFormat",
+            r#"new Intl.DateTimeFormat("en-US", { timeZone: "UTC" }).resolvedOptions().timeZone"#,
+            "UTC",
+        ),
+        ("typeof", "typeof Temporal", "object"),
+    ] {
+        let raw = run_async_script(&format!(
+            r#"(async () => {{
+                const pending = () =>
+                    typeof Object.getOwnPropertyDescriptor(globalThis, "Temporal").get === "function";
+                new Date(0).toLocaleString("en-US");
+                const before = pending();
+                const value = {expression};
+                return JSON.stringify({{ before, value, after: pending(),
+                    leaked: typeof __host_load_temporal }});
+            }})()"#
+        ))
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+        let out: serde_json::Value = serde_json::from_str(&raw).expect("json");
+        assert_eq!(out["before"], true, "{name}: 没用到时不该加载");
+        assert_eq!(out["value"], expected, "{name}");
+        assert_eq!(out["after"], false, "{name}: 用到后应换成真正的实现");
+        assert_eq!(out["leaked"], "undefined", "{name}");
+    }
+}
+
+/// 插件替换 `Intl.DateTimeFormat` / `Temporal` 时按普通属性生效。
+#[test]
+fn lazy_temporal_slots_can_be_overwritten() {
+    let raw = run_async_script(
+        r#"(async () => {
+            Intl.DateTimeFormat = "mine";
+            const temporal = typeof Temporal.Now;
+            globalThis.Temporal = 1;
+            return JSON.stringify([Intl.DateTimeFormat, temporal, Temporal]);
+        })()"#,
+    )
+    .expect("script");
+    assert_eq!(raw, r#"["mine","object",1]"#);
+}

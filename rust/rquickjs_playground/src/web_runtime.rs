@@ -35,6 +35,7 @@ use reqwest::{Client, Method, Proxy};
 use rquickjs::{Ctx, Function, IntoJs, Promise, Value as QjsValue, function::Func};
 use subtle::ConstantTimeEq;
 use tokio::net::lookup_host;
+use tokio::sync::OnceCell;
 use tokio::sync::Semaphore;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
@@ -134,9 +135,14 @@ const WEB_POLYFILL_CORE: &str = concat!(
     "\n",
     include_str!("../js/65_console.js"),
     "\n",
-    include_str!("../js/70_temporal.js"),
+    include_str!("../js/70_temporal_lazy.js"),
     "\n"
 );
+
+/// 执行完整的 Temporal 脚本；由 `70_temporal_lazy.js` 在首次用到时调用。
+fn load_temporal(ctx: Ctx<'_>) -> rquickjs::Result<()> {
+    ctx.eval::<(), _>(concat!(include_str!("../js/70_temporal.js"), "\n"))
+}
 
 #[cfg(feature = "host-fs")]
 const WEB_FS_POLYFILL: &str = concat!(include_str!("../js/50_fs.js"), "\n");
@@ -205,6 +211,25 @@ pub fn polyfill_script(options: WebRuntimeOptions) -> String {
     script.push_str(include_str!("../js/99_exports.js"));
     script.push('\n');
     script
+}
+
+/// 宿主环境脚本的字节码，整个进程只编译一次，所有插件共用。
+///
+/// 每个插件都要执行同一份约 300 KB 的脚本；逐个解析源码既慢，又让每个运行时
+/// 各存一份函数源码文本。
+pub(crate) async fn polyfill_bytecode(options: WebRuntimeOptions) -> Result<Arc<Vec<u8>>, String> {
+    static CACHE: [OnceCell<Arc<Vec<u8>>>; 2] = [OnceCell::const_new(), OnceCell::const_new()];
+
+    CACHE[usize::from(options.fs)]
+        .get_or_try_init(|| async {
+            // 与 `ctx.eval` 的默认行为一致：整段脚本按严格模式执行。
+            let script = format!("\"use strict\";{}", polyfill_script(options));
+            crate::bytecode::compile_script("host-polyfill.js", &script, true)
+                .await
+                .map(Arc::new)
+        })
+        .await
+        .cloned()
 }
 
 /// 当前 QJS runtime（插件）的标识，存在 runtime userdata 里。
@@ -306,6 +331,7 @@ pub fn install_host_bindings(
     globals.set("__http_get_ech_hosts", Func::from(get_ech_hosts_scoped))?;
     #[cfg(feature = "host-fronting")]
     globals.set("__http_clear_ech_hosts", Func::from(clear_ech_hosts_scoped))?;
+    globals.set("__host_load_temporal", Func::from(load_temporal))?;
     globals.set("__urlsp_rewrite", Func::from(urlsp_rewrite))?;
     globals.set("__urlsp_query", Func::from(urlsp_query))?;
     globals.set("__headers_rewrite", Func::from(headers_rewrite))?;
