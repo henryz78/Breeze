@@ -14,7 +14,7 @@ use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 
 use crate::db::downloads::{ChapterRecord, ComicRecord};
-use crate::download_model::text;
+use crate::download_model::{Chapter, text};
 
 /// 每次 flush 到响应体的目标大小。
 const CHUNK_SIZE: usize = 256 * 1024;
@@ -59,13 +59,7 @@ pub fn comic_entries(
     };
 
     let mut files = Vec::new();
-    let mut processed_eps = Vec::new();
-    let mut processed_chapters = Vec::new();
-    let mut original = record.detail.clone();
-    if !original.is_object() {
-        original = json!({});
-    }
-    let cover = &original["comicInfo"]["cover"];
+    let cover = &record.detail["comicInfo"]["cover"];
     let cover_name = [&cover["extern"]["path"], &cover["path"]]
         .into_iter()
         .map(|value| text(Some(value)))
@@ -77,44 +71,63 @@ pub fn comic_entries(
             source: ExportSource::File(path),
         });
     }
-
-    let eps = original["eps"].as_array().cloned().unwrap_or_default();
-    for (index, record) in chapters.iter().enumerate() {
-        let chapter = &record.chapter;
-        let title = safe_entry_name(
-            &chapter.title,
-            &safe_entry_name(&chapter.storage_id, "chapter"),
-        );
-        let folder = if chapters.len() > 1 {
-            format!("{}.{title}", index + 1)
-        } else {
-            title
-        };
-
-        // 缺文件的页也保留条目：导入时按位置对应原始图片。
-        let width = record.pages.len().to_string().len();
-        let mut images = record.stored["images"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default();
-        for (page, image) in record.pages.iter().zip(&mut images) {
-            let number = page.index + 1;
-            let path = asset(&chapter.storage_id, &page.path);
-            let extension = path
-                .as_deref()
-                .map_or_else(|| "webp".into(), |path| entry_extension(&page.path, path));
-            let name = format!("{number:0width$}.{extension}");
-            if !image.is_object() {
-                *image = json!({});
-            }
-            image["name"] = json!(name);
-            image["path"] = json!(name);
-            if let Some(path) = path {
+    for (index, item) in chapters.iter().enumerate() {
+        let folder = chapter_folder(&item.chapter, index, chapters.len());
+        for page in &item.pages {
+            if let Some(path) = asset(&item.chapter.storage_id, &page.path) {
+                let extension = entry_extension(&page.path, &path);
+                let name = page_name(page.index as usize, item.pages.len(), &extension);
                 files.push(ExportEntry {
                     name: format!("{folder}/{name}"),
                     source: ExportSource::File(path),
                 });
             }
+        }
+    }
+
+    let extension = |chapter: &str, name: &str| {
+        asset(chapter, name).map(|path| entry_extension(name, &path))
+    };
+    let mut entries = info_entries(&record.source, &record.detail, &chapters, extension);
+    entries.append(&mut files);
+    entries
+}
+
+/// 导出包里的两份 JSON。
+///
+/// `chapters` 要已按序号排好；`extension` 按章节目录 id 与图片路径给出扩展名，
+/// 没有这张图时返回 `None`。
+pub fn info_entries(
+    source: &str,
+    detail: &Value,
+    chapters: &[&ChapterRecord],
+    extension: impl Fn(&str, &str) -> Option<String>,
+) -> Vec<ExportEntry> {
+    let mut processed_eps = Vec::new();
+    let mut processed_chapters = Vec::new();
+    let mut original = detail.clone();
+    if !original.is_object() {
+        original = json!({});
+    }
+    let eps = original["eps"].as_array().cloned().unwrap_or_default();
+    for (index, record) in chapters.iter().enumerate() {
+        let chapter = &record.chapter;
+        let folder = chapter_folder(chapter, index, chapters.len());
+
+        // 缺文件的页也保留条目：导入时按位置对应原始图片。
+        let mut images = record.stored["images"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        for (page, image) in record.pages.iter().zip(&mut images) {
+            let extension = extension(&chapter.storage_id, &page.path);
+            let extension = extension.unwrap_or_else(|| "webp".to_string());
+            let name = page_name(page.index as usize, record.pages.len(), &extension);
+            if !image.is_object() {
+                *image = json!({});
+            }
+            image["name"] = json!(name);
+            image["path"] = json!(name);
         }
 
         let identity = |mut value: Value| {
@@ -144,7 +157,7 @@ pub fn comic_entries(
         original["extern"] = json!({});
     }
     original["extern"]["version"] = json!(FORMAT_VERSION);
-    original["extern"]["source"] = json!(record.source);
+    original["extern"]["source"] = json!(source);
     original["extern"]["downloadChapters"] = chapters
         .iter()
         .map(|record| record.stored.clone())
@@ -153,16 +166,35 @@ pub fn comic_entries(
     processed["eps"] = json!(processed_eps);
     processed["extern"]["downloadChapters"] = json!(processed_chapters);
 
-    let info = |name: &str, value: &Value| ExportEntry {
+    [
+        ("comic_info.json", &original),
+        ("processed_comic_info.json", &processed),
+    ]
+    .into_iter()
+    .map(|(name, value)| ExportEntry {
         name: name.to_string(),
         source: ExportSource::Bytes(value.to_string().into_bytes()),
-    };
-    let mut entries = vec![
-        info("comic_info.json", &original),
-        info("processed_comic_info.json", &processed),
-    ];
-    entries.append(&mut files);
-    entries
+    })
+    .collect()
+}
+
+/// 章节在包内的目录名；`index` 从 0 开始，只有一章时不带序号。
+pub fn chapter_folder(chapter: &Chapter, index: usize, count: usize) -> String {
+    let title = safe_entry_name(
+        &chapter.title,
+        &safe_entry_name(&chapter.storage_id, "chapter"),
+    );
+    if count > 1 {
+        format!("{}.{title}", index + 1)
+    } else {
+        title
+    }
+}
+
+/// 图片在包内的文件名；`index` 从 0 开始，补零到同样的位数。
+pub fn page_name(index: usize, count: usize, extension: &str) -> String {
+    let width = count.to_string().len();
+    format!("{:0width$}.{extension}", index + 1)
 }
 
 /// 章节图片是否都已不在磁盘上（例如下载目录被手动清空）。
@@ -173,7 +205,12 @@ pub fn has_no_pages(entries: &[ExportEntry]) -> bool {
 }
 
 /// 生成一个流式 ZIP 响应体。
-pub fn stream_zip(entries: Vec<ExportEntry>) -> ReceiverStream<Result<Bytes, io::Error>> {
+///
+/// 条目可以边打包边产生；其中一个是错误时中断响应，浏览器会把这次下载标为失败。
+pub fn stream_zip<I>(entries: I) -> ReceiverStream<Result<Bytes, io::Error>>
+where
+    I: IntoIterator<Item = io::Result<ExportEntry>> + Send + 'static,
+{
     let (tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
     tokio::task::spawn_blocking(move || {
         if let Err(error) = write_archive(entries, tx.clone()) {
@@ -185,7 +222,7 @@ pub fn stream_zip(entries: Vec<ExportEntry>) -> ReceiverStream<Result<Bytes, io:
 }
 
 fn write_archive(
-    entries: Vec<ExportEntry>,
+    entries: impl IntoIterator<Item = io::Result<ExportEntry>>,
     tx: mpsc::Sender<Result<Bytes, io::Error>>,
 ) -> io::Result<()> {
     let writer = ChannelWriter::new(tx);
@@ -196,6 +233,7 @@ fn write_archive(
         .large_file(true);
 
     for entry in entries {
+        let entry = entry?;
         zip.start_file(entry.name.as_str(), options)
             .map_err(to_io_error)?;
         match entry.source {
@@ -276,19 +314,22 @@ impl Write for ChannelWriter {
 /// 磁盘上的文件名是 hash（没有扩展名），所以优先用资产 key 里的扩展名；
 /// key 里也没有时按文件头魔数判断，最后兜底 `webp`。
 pub fn entry_extension(asset_key: &str, path: &std::path::Path) -> String {
-    if let Some(extension) = std::path::Path::new(asset_key)
-        .extension()
-        .and_then(|value| value.to_str())
-    {
-        let lower = extension.to_ascii_lowercase();
-        if matches!(
-            lower.as_str(),
-            "jpg" | "jpeg" | "png" | "webp" | "gif" | "avif" | "heic" | "bmp"
-        ) {
-            return lower;
-        }
-    }
-    sniff_extension(path).to_string()
+    named_extension(asset_key).unwrap_or_else(|| sniff_extension(path).to_string())
+}
+
+/// 同 [`entry_extension`]，图片内容在内存里。
+pub fn image_extension(asset_key: &str, bytes: &[u8]) -> String {
+    named_extension(asset_key).unwrap_or_else(|| magic_extension(bytes).to_string())
+}
+
+fn named_extension(asset_key: &str) -> Option<String> {
+    let extension = std::path::Path::new(asset_key).extension()?.to_str()?;
+    let lower = extension.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "jpg" | "jpeg" | "png" | "webp" | "gif" | "avif" | "heic" | "bmp"
+    )
+    .then_some(lower)
 }
 
 fn sniff_extension(path: &std::path::Path) -> &'static str {
@@ -298,7 +339,11 @@ fn sniff_extension(path: &std::path::Path) -> &'static str {
     };
     let mut head = [0u8; 16];
     let read = file.read(&mut head).unwrap_or(0);
-    match super::image::detect_content_type(&head[..read]) {
+    magic_extension(&head[..read])
+}
+
+fn magic_extension(bytes: &[u8]) -> &'static str {
+    match super::image::detect_content_type(bytes) {
         "image/jpeg" => "jpg",
         "image/png" => "png",
         "image/gif" => "gif",
@@ -347,6 +392,8 @@ mod tests {
         assert_eq!(entry_extension("https://x/a.webp", &png), "webp");
         // key 无扩展名时按魔数
         assert_eq!(entry_extension("00001", &png), "png");
+        assert_eq!(image_extension("00001", b"\xFF\xD8\xFF\xE0"), "jpg");
+        assert_eq!(image_extension("00001.PNG", b""), "png");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

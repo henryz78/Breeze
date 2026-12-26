@@ -1522,6 +1522,24 @@ class BreezeServerClient {
     return uri?.toString() ?? '';
   }
 
+  /// `POST /api/v1/downloads/device`：准备一次「下载到本机」，返回交给浏览器的地址。
+  Future<String> prepareDeviceDownload({
+    required String source,
+    required String comicId,
+    required List<String> chapters,
+  }) async {
+    const path = '$breezeServerApiPrefix/downloads/device';
+    final body = <String, dynamic>{
+      'source': source,
+      'comicId': comicId,
+      'chapters': chapters,
+    };
+    // 服务端要先向图源取详情，比普通接口慢。
+    const timeout = Duration(minutes: 1);
+    final json = await _postJson(path, body, timeout: timeout);
+    return _requireUri('$path/${_seg(_string(json['id']))}').toString();
+  }
+
   // ---------------- 文件 ----------------
 
   /// `POST /api/v1/files/{operation}`：服务端目录里的文件操作。

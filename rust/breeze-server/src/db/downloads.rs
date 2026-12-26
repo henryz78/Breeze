@@ -42,7 +42,7 @@ impl ChapterRecord {
         self.pages.len()
     }
 
-    fn from_stored(stored: &Value) -> Self {
+    pub fn from_stored(stored: &Value) -> Self {
         Self {
             chapter: Chapter::from_stored(stored),
             stored: stored.clone(),

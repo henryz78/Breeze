@@ -52,6 +52,11 @@ pub fn config(data_dir: impl Into<std::path::PathBuf>) -> Config {
 
 /// 构造一个临时数据目录的状态（每个测试独立）。
 pub fn state() -> AppState {
+    state_with(|_| {})
+}
+
+/// 同 [`state`]，可以先改部署配置。
+pub fn state_with(configure: impl FnOnce(&mut Config)) -> AppState {
     let sequence = SEQ.fetch_add(1, Ordering::SeqCst);
     let dir = std::env::temp_dir().join(format!(
         "breeze_server_it_{}_{}",
@@ -60,7 +65,9 @@ pub fn state() -> AppState {
     ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    AppState::new(config(dir)).expect("build state")
+    let mut config = config(dir);
+    configure(&mut config);
+    AppState::new(config).expect("build state")
 }
 
 /// 在应用内发一次请求（不经过网络）。

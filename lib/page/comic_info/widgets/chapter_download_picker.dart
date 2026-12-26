@@ -113,7 +113,7 @@ DownloadTaskJson buildChapterDownloadTask({
   );
 }
 
-/// 选择下载目标文件夹：只在本地下载模式下询问。
+/// 选择下载目标文件夹：只在下载会进入下载书架时询问。
 ///
 /// 记忆规则与书架下载页一致（`rememberDownloadSort ? downloadSort : 'dd'`）；
 /// 已经下载过的漫画默认选中它当前所在的文件夹，否则默认勾选根目录。
@@ -122,7 +122,7 @@ Future<DownloadTargetSelection> showDownloadTargetFolderPicker(
   required String from,
   required String comicId,
 }) async {
-  if (DownloadServiceManager.instance.mode != DownloadTargetMode.local) {
+  if (!DownloadServiceManager.instance.usesTargetFolder) {
     return const DownloadTargetSelection.unspecified();
   }
   if (!context.mounted) return const DownloadTargetSelection.cancelled();
@@ -216,7 +216,11 @@ Future<bool> runComicChapterDownloadFlow(
   try {
     await startDownloadTasks(tasks);
     if (context.mounted) {
-      showInfoToast(t.download.taskQueued(count: tasks.length));
+      showInfoToast(
+        DownloadServiceManager.instance.saveToDevice
+            ? t.download.taskStarted
+            : t.download.taskQueued(count: tasks.length),
+      );
     }
     return true;
   } catch (e, st) {

@@ -1,13 +1,16 @@
 //! 服务端下载库、资产服务与流式导出。
 
+use std::io;
+
 use axum::Json;
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use breeze_core::paths;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio_stream::wrappers::ReceiverStream;
 
 use crate::db::downloads::{self, ChapterRecord};
 use crate::error::{ApiError, ApiResult};
@@ -306,16 +309,46 @@ pub async fn export_comic(
         "{}.{extension}",
         safe_entry_name(&record.title, &record.comic_id)
     );
-    let body = Body::from_stream(stream_zip(entries));
-    let mut response = Response::new(body);
-    response.headers_mut().insert(
+    let stream = stream_zip(entries.into_iter().map(Ok));
+    Ok(zip_response(stream, &file_name))
+}
+
+/// `POST /api/v1/downloads/device`：准备一次「下载到本机」，返回下载地址里的编号。
+///
+/// 单独一步，图源出错时网页能直接提示；章节再多也不会让下载地址过长。
+pub async fn prepare_device(
+    State(state): State<AppState>,
+    Json(request): Json<EnqueueRequest>,
+) -> ApiResult<Json<Value>> {
+    let id = state
+        .downloads
+        .prepare_device_download(request)
+        .await
+        .map_err(|error| ApiError::bad_request(format!("{error:#}")))?;
+    Ok(Json(json!({ "id": id })))
+}
+
+/// `GET /api/v1/downloads/device/{id}`：边取图边打包，不写服务端磁盘。
+pub async fn stream_device(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let (name, stream) = state
+        .downloads
+        .stream_to_device(&id)
+        .ok_or_else(|| ApiError::not_found("this download has expired"))?;
+    Ok(zip_response(stream, &format!("{name}.zip")))
+}
+
+fn zip_response(stream: ReceiverStream<io::Result<Bytes>>, file_name: &str) -> Response {
+    let mut response = Response::new(Body::from_stream(stream));
+    let headers = response.headers_mut();
+    headers.insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/zip"),
     );
+    headers.insert(header::CONTENT_DISPOSITION, content_disposition(file_name));
     response
-        .headers_mut()
-        .insert(header::CONTENT_DISPOSITION, content_disposition(&file_name));
-    Ok(response)
 }
 
 /// `Content-Disposition` 头：浏览器下载直接用这里的文件名。

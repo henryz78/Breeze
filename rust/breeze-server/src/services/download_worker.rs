@@ -8,6 +8,10 @@
 //! 任务串行执行（与 App 一致，图源对并发比较敏感），章内图片按插件声明的并发下载。
 //!
 //! `/downloads/tasks` 接口按「整本漫画」展示任务，由同一本漫画的各章聚合而来。
+//!
+//! 部署成「下载到本机」时队列不再下载，改用 [`device_download`]。
+
+mod device_download;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -15,13 +19,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use breeze_core::db::{repos, sql};
 use breeze_core::{paths, qjs};
 use futures_util::{StreamExt, stream};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tokio::sync::{Mutex, Notify, RwLock, watch};
+use tokio::sync::{Mutex, Notify, RwLock, Semaphore, watch};
 
 use crate::db::Db;
 use crate::db::download_tasks::{self, TaskRow};
@@ -36,6 +40,7 @@ use crate::services::image_store::{
 };
 use crate::services::plugin_runtime::PluginService;
 use crate::services::sync_service::{ensure_device_id, load_global_setting};
+use device_download::DeviceDownload;
 
 /// 首次失败后最多静默重试的次数，与 App 一致。
 const SILENT_RETRIES: usize = 3;
@@ -46,6 +51,8 @@ const MAX_CONCURRENCY: usize = 32;
 /// 进度落库间隔：攒够张数或时间到了才写，避免高频写库。
 const CHECKPOINT_IMAGES: usize = 10;
 const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(3);
+/// 部署成「下载到本机」时，服务端下载的报错。
+const SERVER_DOWNLOADS_DISABLED: &str = "downloads to the server are disabled";
 /// 删除下载前等待正在下载的任务停下的最长时间。
 const STOP_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -165,6 +172,11 @@ struct Inner {
     running: watch::Sender<i64>,
     /// 写文件时持有读锁；取消后拿到写锁即说明没有写到一半的图片。
     writes: Arc<RwLock<()>>,
+    /// 下载只存到用户的设备，拒绝在服务端落盘。
+    device_only: bool,
+    /// 已准备好、等浏览器来取的本机下载。
+    device_downloads: std::sync::Mutex<HashMap<String, Arc<DeviceDownload>>>,
+    device_slots: Semaphore,
 }
 
 /// 下载服务句柄（clone 廉价）。
@@ -181,6 +193,7 @@ impl DownloadService {
         images: Arc<ImageStore>,
         events: Arc<EventBus>,
         downloads_root: impl Into<PathBuf>,
+        device_only: bool,
     ) -> Result<Self> {
         let wake = Arc::new(Notify::new());
         let on_change = Arc::clone(&wake);
@@ -204,6 +217,9 @@ impl DownloadService {
             wake,
             running: watch::Sender::new(0),
             writes: Arc::default(),
+            device_only,
+            device_downloads: std::sync::Mutex::default(),
+            device_slots: Semaphore::new(device_download::MAX_IMAGES),
         });
         tokio::spawn(Arc::clone(&inner).run_queue());
         Ok(Self { inner })
@@ -214,19 +230,10 @@ impl DownloadService {
     /// 入队。章节信息（目录 id、图源附带参数）需要先取详情，在后台完成。
     pub async fn submit(&self, request: EnqueueRequest) -> Result<TaskView> {
         let inner = &self.inner;
-        let source = request.source.trim().to_string();
-        let comic_id = request.comic_id.trim().to_string();
-        if source.is_empty() || comic_id.is_empty() {
-            bail!("source and comicId are required");
+        if inner.device_only {
+            bail!(SERVER_DOWNLOADS_DISABLED);
         }
-        let info = plugins::get(&inner.db, &source)?
-            .with_context(|| format!("unknown plugin {source}"))?;
-        if info.is_deleted {
-            bail!("plugin {source} is deleted");
-        }
-        if !info.is_enabled {
-            bail!("plugin {source} is disabled");
-        }
+        let (source, comic_id) = inner.check_request(&request)?;
 
         let key = task_key(&source, &comic_id);
         let mut expansions = inner.expansions.lock().await;
@@ -514,6 +521,24 @@ fn comic_task_key(payload: &TaskPayload) -> String {
 impl Inner {
     // ---------------- 整本请求 ----------------
 
+    /// 确认插件可用，返回去掉空白的（图源，漫画 id）。
+    fn check_request(&self, request: &EnqueueRequest) -> Result<(String, String)> {
+        let source = request.source.trim().to_string();
+        let comic_id = request.comic_id.trim().to_string();
+        if source.is_empty() || comic_id.is_empty() {
+            bail!("source and comicId are required");
+        }
+        let info = plugins::get(&self.db, &source)?
+            .with_context(|| format!("unknown plugin {source}"))?;
+        if info.is_deleted {
+            bail!("plugin {source} is deleted");
+        }
+        if !info.is_enabled {
+            bail!("plugin {source} is disabled");
+        }
+        Ok((source, comic_id))
+    }
+
     fn start_expansion(
         self: &Arc<Self>,
         expansions: &mut HashMap<String, Expansion>,
@@ -778,9 +803,14 @@ impl Inner {
             files: std::sync::Mutex::default(),
         });
 
-        let outcome = tokio::select! {
-            result = self.download_chapter(&job, &mut payload) => Some(result),
-            () = self.wait_until_cancelled(row.id) => None,
+        // 网页直接写任务表，也可能有切换部署方式之前没下完的任务，所以在这里拦。
+        let outcome = if self.device_only {
+            Some(Err(anyhow!(SERVER_DOWNLOADS_DISABLED)))
+        } else {
+            tokio::select! {
+                result = self.download_chapter(&job, &mut payload) => Some(result),
+                () = self.wait_until_cancelled(row.id) => None,
+            }
         };
         if !matches!(outcome, Some(Ok(()))) {
             // 停掉插件里还在跑的请求，并等写到一半的图片写完。
@@ -1070,14 +1100,8 @@ impl Inner {
         }
         let result = self
             .retry(job, || async {
-                // 刚看过的图片直接取缓存。
-                let bytes = match self.images.read_cached(request).await {
-                    Some(bytes) => bytes,
-                    None => match self.images.fetch_in_group(request, &job.group).await {
-                        Ok(bytes) => bytes,
-                        Err(ImageError::NotFound(_) | ImageError::Empty(_)) => return Ok(false),
-                        Err(error) => return Err(error.into()),
-                    },
+                let Some(bytes) = self.load_image(job, request).await? else {
+                    return Ok(false);
                 };
                 // 取消时这个 future 会被直接丢弃，写入放到独立任务里才能写完整。
                 let guard = Arc::clone(&self.writes).read_owned().await;
@@ -1099,28 +1123,23 @@ impl Inner {
         })
     }
 
+    /// 取一张图片，刚看过的直接用缓存；图源明确没有这张图时为 `None`。
+    async fn load_image(&self, job: &Job, request: &ImageRequest) -> Result<Option<Vec<u8>>> {
+        if let Some(bytes) = self.images.read_cached(request).await {
+            return Ok(Some(bytes));
+        }
+        match self.images.fetch_in_group(request, &job.group).await {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(ImageError::NotFound(_) | ImageError::Empty(_)) => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+
     /// 封面失败不影响下载章节：图源没有封面时清空引用，暂时取不到则保留在线地址。
     async fn download_cover(&self, job: &Job, comic_id: &str, detail: &mut Value) {
-        let cover = &detail["comicInfo"]["cover"];
-        let page = Page {
-            path: [cover.get("path"), cover["extern"].get("path")]
-                .into_iter()
-                .map(download_model::text)
-                .find(|path| !path.is_empty())
-                .unwrap_or_default(),
-            url: download_model::text(cover.get("url")),
-            extern_data: cover["extern"].as_object().cloned().unwrap_or_default(),
-            ..Page::default()
-        };
-        let outcome = if page.path.is_empty() || page.url.is_empty() {
-            Ok(PageOutcome::Skipped)
-        } else {
-            let request = ImageRequest {
-                storage_chapter_id: String::new(),
-                is_page: false,
-                ..page_request(job, comic_id, "", &page)
-            };
-            self.download_page(job, &request).await
+        let outcome = match cover_request(job, comic_id, detail) {
+            Some(request) => self.download_page(job, &request).await,
+            None => Ok(PageOutcome::Skipped),
         };
         match outcome {
             Ok(PageOutcome::Skipped) => {
@@ -1338,6 +1357,29 @@ fn page_request(job: &Job, comic_id: &str, chapter_id: &str, page: &Page) -> Ima
         use_plugin: true,
         timeout_ms: DEFAULT_TIMEOUT_MS,
     }
+}
+
+/// 封面的图片请求；详情里没有封面时为 `None`。
+fn cover_request(job: &Job, comic_id: &str, detail: &Value) -> Option<ImageRequest> {
+    let cover = &detail["comicInfo"]["cover"];
+    let page = Page {
+        path: [cover.get("path"), cover["extern"].get("path")]
+            .into_iter()
+            .map(download_model::text)
+            .find(|path| !path.is_empty())
+            .unwrap_or_default(),
+        url: download_model::text(cover.get("url")),
+        extern_data: cover["extern"].as_object().cloned().unwrap_or_default(),
+        ..Page::default()
+    };
+    if page.path.is_empty() || page.url.is_empty() {
+        return None;
+    }
+    Some(ImageRequest {
+        storage_chapter_id: String::new(),
+        is_page: false,
+        ..page_request(job, comic_id, "", &page)
+    })
 }
 
 async fn is_non_empty_file(path: &std::path::Path) -> bool {

@@ -63,6 +63,7 @@ impl AppState {
             Arc::clone(&images),
             Arc::clone(&events),
             config.downloads_root(),
+            config.download_to_device,
         )?);
 
         // 云同步服务持有服务端设备 ID 与单飞锁；构造时会把 ID 落到 app_meta。

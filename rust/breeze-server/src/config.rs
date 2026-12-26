@@ -35,6 +35,10 @@ pub struct Config {
     pub password: Option<String>,
     /// 关闭登录（仅适合前面已有其它认证的部署）。
     pub auth_disabled: bool,
+    /// 下载只存到用户自己的设备，不在服务端落盘。
+    pub download_to_device: bool,
+    /// 图片缓存的字节上限；网页设置里的上限更小时以网页为准。
+    pub cache_limit: Option<u64>,
 }
 
 /// 参数解析结果。
@@ -53,6 +57,8 @@ impl Default for Config {
             web_dir: None,
             password: None,
             auth_disabled: false,
+            download_to_device: false,
+            cache_limit: None,
         }
     }
 }
@@ -95,6 +101,12 @@ impl Config {
             .filter(|password| !password.is_empty());
         if let Ok(flag) = std::env::var("BREEZE_NO_AUTH") {
             config.auth_disabled = matches!(flag.trim(), "1" | "true" | "yes");
+        }
+        if let Ok(target) = std::env::var("BREEZE_DOWNLOAD_TARGET") {
+            config.download_to_device = parse_download_target(&target)?;
+        }
+        if let Ok(limit) = std::env::var("BREEZE_CACHE_LIMIT_MB") {
+            config.cache_limit = parse_cache_limit(&limit)?;
         }
         Ok(config)
     }
@@ -200,6 +212,28 @@ fn parse_port(raw: &str) -> Result<u16> {
         .with_context(|| format!("invalid port: {raw}"))
 }
 
+/// 写错时直接报错：悄悄退回默认值会把漫画存进服务器。
+fn parse_download_target(raw: &str) -> Result<bool> {
+    match raw.trim() {
+        "" | "server" => Ok(false),
+        "device" => Ok(true),
+        other => Err(anyhow!(
+            "BREEZE_DOWNLOAD_TARGET must be server or device, got {other}"
+        )),
+    }
+}
+
+fn parse_cache_limit(raw: &str) -> Result<Option<u64>> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    let megabytes: u32 = raw
+        .parse()
+        .with_context(|| format!("invalid BREEZE_CACHE_LIMIT_MB: {raw}"))?;
+    Ok(Some(u64::from(megabytes) * 1024 * 1024))
+}
+
 pub const USAGE: &str = "\
 breeze-server - Breeze 单用户后端服务与 Web 端
 
@@ -215,6 +249,8 @@ OPTIONS:
     -h, --help            打印本帮助
 
 环境变量 BREEZE_PASSWORD 可指定登录密码（至少 8 位）；不设置时在网页上首次访问时设置。
+环境变量 BREEZE_DOWNLOAD_TARGET=device 让下载直接存到用户的设备，不占服务端磁盘；默认 server。
+环境变量 BREEZE_CACHE_LIMIT_MB 限制图片缓存占用的磁盘（MB）。
 ";
 
 #[cfg(test)]
@@ -265,6 +301,17 @@ mod tests {
             panic!("expected run");
         };
         assert!(config.socket_addr().is_err());
+    }
+
+    #[test]
+    fn parses_storage_policy() {
+        assert!(!parse_download_target("").unwrap());
+        assert!(!parse_download_target("server").unwrap());
+        assert!(parse_download_target(" device ").unwrap());
+        assert!(parse_download_target("devcie").is_err());
+        assert_eq!(parse_cache_limit(" ").unwrap(), None);
+        assert_eq!(parse_cache_limit("256").unwrap(), Some(256 * 1024 * 1024));
+        assert!(parse_cache_limit("256MB").is_err());
     }
 
     #[test]

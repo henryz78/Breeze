@@ -103,6 +103,12 @@ pub fn router(state: AppState) -> Router {
             get(downloads::export_comic),
         )
         .route("/api/v1/downloads/assets", get(downloads::asset))
+        // 下载到本机
+        .route("/api/v1/downloads/device", post(downloads::prepare_device))
+        .route(
+            "/api/v1/downloads/device/{id}",
+            get(downloads::stream_device),
+        )
         // 下载队列
         .route(
             "/api/v1/downloads/queue/cancel",

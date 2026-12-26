@@ -19,6 +19,9 @@ use crate::state::AppState;
 /// 与 App 的 `cacheSizeLimit` 默认值一致。
 const DEFAULT_CACHE_LIMIT: u64 = 1024 * 1024 * 1024;
 
+/// 磁盘剩余空间低于它时提前清理缓存，给数据库留出写入空间。
+const MIN_FREE_SPACE: u64 = 128 * 1024 * 1024;
+
 /// 服务端存储占用。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StorageStats {
@@ -55,18 +58,22 @@ pub async fn clear_cache(config: Config) -> Result<CacheClearResult> {
         .context("缓存清理任务失败")?
 }
 
-/// 缓存超过用户设置的上限时，从最旧的文件开始删到上限的八成。
+/// 缓存超过上限（网页设置与部署配置取较小的）时，从最旧的文件开始删到上限的八成；
+/// 磁盘快满时不看上限与开关，直接腾出空间，否则收藏和进度会写不进数据库。
 pub async fn enforce_cache_limit(state: &AppState) -> Result<()> {
     let settings = load_global_setting(&state.db)?;
     let cache = &settings["cacheSetting"];
-    if cache["autoCleanCache"] == serde_json::json!(false) {
-        return Ok(());
-    }
-    let limit = cache["cacheSizeLimit"]
-        .as_u64()
-        .unwrap_or(DEFAULT_CACHE_LIMIT);
+    let limit = if cache["autoCleanCache"] == serde_json::json!(false) {
+        u64::MAX
+    } else {
+        cache["cacheSizeLimit"]
+            .as_u64()
+            .unwrap_or(DEFAULT_CACHE_LIMIT)
+    };
+    let limit = limit.min(state.config.cache_limit.unwrap_or(u64::MAX));
     let root = state.config.cache_root();
-    let cleared = tokio::task::spawn_blocking(move || trim_dir(&root, limit))
+    let needed = space_to_free(&root);
+    let cleared = tokio::task::spawn_blocking(move || trim_dir(&root, limit, needed))
         .await
         .context("缓存清理任务失败")??;
     if cleared > 0 {
@@ -75,15 +82,56 @@ pub async fn enforce_cache_limit(state: &AppState) -> Result<()> {
     Ok(())
 }
 
-/// 目录占用达到 `limit` 时按修改时间从旧到新删除，返回释放的字节数。
-fn trim_dir(root: &Path, limit: u64) -> Result<u64> {
+/// `path` 所在磁盘快满时需要腾出多少字节，空间充足时为 0。
+pub fn space_to_free(path: &Path) -> u64 {
+    disk_space(path).map_or(0, |(free, total)| shortfall(free, total))
+}
+
+/// 腾到保留空间的两倍，避免刚清完又触发；小磁盘按总容量的八分之一保留。
+fn shortfall(free: u64, total: u64) -> u64 {
+    let reserve = MIN_FREE_SPACE.min(total / 8);
+    if free < reserve {
+        reserve * 2 - free
+    } else {
+        0
+    }
+}
+
+/// `path` 所在磁盘的（可用，总）字节数；取不到时为 `None`。
+#[cfg(target_os = "linux")]
+fn disk_space(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::ffi::OsStrExt;
+
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut stats = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: `path` 以 NUL 结尾；返回 0 时 `stats` 已被完整写入。
+    let stats = unsafe {
+        if libc::statvfs(path.as_ptr(), stats.as_mut_ptr()) != 0 {
+            return None;
+        }
+        stats.assume_init()
+    };
+    let block = stats.f_frsize as u64;
+    let bytes = |blocks: u64| blocks * block;
+    Some((bytes(stats.f_bavail as u64), bytes(stats.f_blocks as u64)))
+}
+
+// shortcut: 只在 Linux（镜像）上检查剩余空间，其它系统要长期部署时再补。
+#[cfg(not(target_os = "linux"))]
+fn disk_space(_path: &Path) -> Option<(u64, u64)> {
+    None
+}
+
+/// 目录占用达到 `limit`，或磁盘还需要腾出 `needed` 字节时，
+/// 按修改时间从旧到新删除，返回释放的字节数。
+fn trim_dir(root: &Path, limit: u64, needed: u64) -> Result<u64> {
     let mut files = Vec::new();
     collect_files(root, &mut files)?;
     let mut total: u64 = files.iter().map(|(_, size, _)| size).sum();
-    if total < limit {
+    if total < limit && needed == 0 {
         return Ok(0);
     }
-    let target = limit / 10 * 8;
+    let target = (limit / 10 * 8).min(total.saturating_sub(needed));
     files.sort_by_key(|(modified, _, _)| *modified);
     let mut cleared = 0;
     for (_, size, path) in files {
@@ -267,10 +315,30 @@ mod tests {
             )
             .unwrap();
         }
-        assert_eq!(trim_dir(&root, 301).unwrap(), 0);
-        assert_eq!(trim_dir(&root, 260).unwrap(), 100);
+        assert_eq!(trim_dir(&root, 301, 0).unwrap(), 0);
+        assert_eq!(trim_dir(&root, 260, 0).unwrap(), 100);
         assert!(!root.join("old").exists());
         assert!(root.join("sub/mid").exists() && root.join("new").exists());
+        // 没到上限，但磁盘还差空间。
+        assert_eq!(trim_dir(&root, u64::MAX, 50).unwrap(), 100);
+        assert!(!root.join("sub/mid").exists() && root.join("new").exists());
+    }
+
+    #[test]
+    fn low_disk_space_asks_for_room() {
+        const MB: u64 = 1024 * 1024;
+        assert_eq!(shortfall(128 * MB, 1024 * MB), 0);
+        assert_eq!(shortfall(100 * MB, 1024 * MB), 156 * MB);
+        // 小磁盘按比例保留，不会一直清空缓存。
+        assert_eq!(shortfall(20 * MB, 80 * MB), 0);
+        assert_eq!(shortfall(0, 0), 0);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn disk_space_is_readable() {
+        let (free, total) = disk_space(&std::env::temp_dir()).unwrap();
+        assert!(total > 0 && free <= total);
     }
 
     #[tokio::test]

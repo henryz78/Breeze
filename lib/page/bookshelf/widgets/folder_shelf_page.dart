@@ -1882,7 +1882,7 @@ class _FolderShelfPageContentState
     if (!context.mounted) return;
 
     List<String> targetFolderPaths = const <String>[];
-    if (DownloadServiceManager.instance.mode == DownloadTargetMode.local) {
+    if (DownloadServiceManager.instance.usesTargetFolder) {
       final setting = ref.read(globalSettingNotifierProvider).bookshelfSetting;
       final sort = setting.rememberDownloadSort ? setting.downloadSort : 'dd';
       final picked = await showFolderTargetPicker(
@@ -1910,7 +1910,11 @@ class _FolderShelfPageContentState
       showInfoToast(t.download.noDownloadableChapters);
       return;
     }
-    showInfoToast(t.download.batchQueued(count: queued));
+    showInfoToast(
+      DownloadServiceManager.instance.saveToDevice
+          ? t.download.taskStarted
+          : t.download.batchQueued(count: queued),
+    );
     context.read<FolderShelfBloc>().add(const FolderShelfExitSelectionMode());
   }
 

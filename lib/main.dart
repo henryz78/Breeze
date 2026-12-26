@@ -44,6 +44,7 @@ import 'package:zephyr/platform/desktop/desktop_window.dart';
 import 'package:zephyr/platform/desktop/system_tray.dart';
 import 'package:zephyr/platform/desktop/window_logic.dart';
 import 'package:zephyr/platform/eink/eink_device.dart';
+import 'package:zephyr/service/download/download_service_manager.dart';
 import 'package:zephyr/service/reader/reader_desktop_fullscreen_service.dart';
 import 'package:zephyr/service/startup_database_snapshot_service.dart';
 import 'package:zephyr/src/rust/api/qjs.dart';
@@ -551,6 +552,7 @@ Future<void> _startWebClient() async {
       return;
     }
 
+    DownloadServiceManager.instance.saveToDevice = status.downloadToDevice;
     await _initWebServices();
 
     _startupStage = '构建界面';

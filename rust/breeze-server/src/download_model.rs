@@ -531,7 +531,7 @@ pub struct SaveChapter {
 /// 把新章节并进已有记录，生成完整的 `UnifiedComicDownload` 模型 JSON。
 pub fn build_record(input: &SaveChapter, existing: Option<&Value>, now_ms: i64) -> Value {
     let mut chapters = existing.map(stored_chapters).unwrap_or_default();
-    let stored = build_stored_chapter(input);
+    let stored = build_stored_chapter(&input.chapter, &input.content, &input.skipped_paths);
     match chapters
         .iter()
         .position(|item| stored_matches(item, &input.chapter))
@@ -692,7 +692,8 @@ fn upgrade_stored_chapter(chapter: Value) -> Value {
     })
 }
 
-fn write_chapters(detail: &mut Value, chapters: &[Value]) {
+/// 用这些章节替换详情里的章节列表。
+pub fn write_chapters(detail: &mut Value, chapters: &[Value]) {
     detail["eps"] = chapters
         .iter()
         .map(|chapter| {
@@ -713,15 +714,17 @@ fn write_chapters(detail: &mut Value, chapters: &[Value]) {
     detail["extern"]["downloadChapters"] = json!(chapters);
 }
 
-fn build_stored_chapter(input: &SaveChapter) -> Value {
-    let chapter = &input.chapter;
-    let skipped: Vec<String> = input
-        .skipped_paths
+/// 章节在下载库与导出包里的格式。
+pub fn build_stored_chapter(
+    chapter: &Chapter,
+    content: &ChapterContent,
+    skipped_paths: &[String],
+) -> Value {
+    let skipped: Vec<String> = skipped_paths
         .iter()
         .map(|path| normalized_path(path))
         .collect();
-    let images: Vec<Value> = input
-        .content
+    let images: Vec<Value> = content
         .pages
         .iter()
         .map(|page| {
@@ -731,7 +734,7 @@ fn build_stored_chapter(input: &SaveChapter) -> Value {
                 extern_data.insert("downloadSkipped".to_string(), json!(true));
             }
             json!({
-                "id": image_id(page, &input.content.ep_id),
+                "id": image_id(page, &content.ep_id),
                 "name": image_name(page),
                 "path": path,
                 "url": page.url,
@@ -741,7 +744,7 @@ fn build_stored_chapter(input: &SaveChapter) -> Value {
         .collect();
     json!({
         "id": chapter.storage_id,
-        "name": if chapter.title.is_empty() { &input.content.ep_name } else { &chapter.title },
+        "name": if chapter.title.is_empty() { &content.ep_name } else { &chapter.title },
         "order": chapter.order,
         "logicalKey": chapter.id,
         "taskChapterId": chapter.request_id,

@@ -27,6 +27,7 @@ class ServerAuthStatus {
     this.configured = false,
     this.managed = false,
     this.authenticated = true,
+    this.downloadToDevice = false,
   });
 
   /// 服务端是否启用了密码登录。
@@ -41,6 +42,9 @@ class ServerAuthStatus {
   /// 当前请求是否已登录。
   final bool authenticated;
 
+  /// 部署环境变量指定：下载直接存到用户的设备，不能在界面里修改。
+  final bool downloadToDevice;
+
   /// 进入应用前是否需要先登录（或首次设置密码）。
   bool get needsLogin => required && !authenticated;
 
@@ -50,6 +54,7 @@ class ServerAuthStatus {
         configured: json['configured'] == true,
         managed: json['managed'] == true,
         authenticated: json['authenticated'] == true,
+        downloadToDevice: json['downloadToDevice'] == true,
       );
 }
 

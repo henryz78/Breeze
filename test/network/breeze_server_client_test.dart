@@ -476,6 +476,30 @@ void main() {
       expect(body['chapters'], ['ep1', 'ep2']);
     });
 
+    test('prepareDeviceDownload 返回交给浏览器的下载地址', () async {
+      final server = _FakeServer();
+      server.routes['/api/v1/downloads/device'] = (_, _) =>
+          _json({'id': '1-2'});
+      final client = BreezeServerClient(
+        baseUrl: 'http://127.0.0.1:8080',
+        httpClient: server.client,
+      );
+
+      final url = await client.prepareDeviceDownload(
+        source: 'breeze',
+        comicId: 'c1',
+        chapters: const ['ep1', 'ep2'],
+      );
+
+      expect(url, 'http://127.0.0.1:8080/api/v1/downloads/device/1-2');
+      final request = server.requestTo('/api/v1/downloads/device');
+      expect(jsonDecode(request.body), {
+        'source': 'breeze',
+        'comicId': 'c1',
+        'chapters': ['ep1', 'ep2'],
+      });
+    });
+
     test('cancel / retry / delete 任务使用正确方法与路径', () async {
       final server = _FakeServer();
       server.routes['/api/v1/downloads/tasks/breeze:c1/cancel'] = (_, _) =>

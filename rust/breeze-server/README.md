@@ -21,6 +21,8 @@ cargo run -p breeze-server -- --host 0.0.0.0 --port 8080 --data-dir ./breeze_dat
 | `--web-dir` | `BREEZE_WEB_DIR` | 无 | Web 端静态文件目录，不填则只提供 API |
 | `--no-auth` | `BREEZE_NO_AUTH=1` | 关 | 关闭登录，仅适合前面已有其它认证的部署 |
 | — | `BREEZE_PASSWORD` | 无 | 登录密码（至少 8 位）；不设置时在网页上首次访问时设置 |
+| — | `BREEZE_DOWNLOAD_TARGET` | `server` | `device` 时下载由浏览器存到用户的设备，服务端拒绝落盘 |
+| — | `BREEZE_CACHE_LIMIT_MB` | 无 | 图片缓存上限（MB），与网页设置取较小的 |
 
 启动时：
 
@@ -194,6 +196,16 @@ TLS 设置。写入顺序是「先应用到全局 HTTP 客户端，成功后再�
 `processed_comic_info.json`、封面以及 `<序号>.<章节名>/<页序号>.<扩展名>` 的图片，
 全部 `Store`（不二次压缩）。
 
+### 下载到本机
+
+仅在 `BREEZE_DOWNLOAD_TARGET=device` 时可用，此时下载队列拒绝新任务；
+`GET /api/v1/auth/status` 的 `downloadToDevice` 告诉网页用哪一种。
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | `/api/v1/downloads/device` | `{source, comicId, chapters?}` → `{id}`，一小时内有效 |
+| GET | `/api/v1/downloads/device/{id}` | 边取图边打包的 ZIP，格式同上；中途出错时直接断开连接 |
+
 ### 下载队列
 
 | 方法 | 路径 | 说明 |
@@ -348,6 +360,7 @@ src/
 │   ├── plugin_fetch.rs      # 插件远端抓取（云列表 / 资源 / npm / release）
 │   ├── storage.rs           # 服务端存储统计与缓存清理
 │   ├── download_worker.rs   # 内存队列 + worker + 进度事件
+│   ├── download_worker/device_download.rs # 下载到本机（不落盘）
 │   ├── sync_service.rs      # 设备 ID / 块元数据 / 同步执行 / 状态机 / 自动排期
 │   ├── export.rs            # 流式 ZIP/CBZ
 │   └── image.rs             # 魔数嗅探 Content-Type

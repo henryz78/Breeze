@@ -20,6 +20,7 @@ library;
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:collection/collection.dart';
 import 'package:zephyr/config/client_mode/app_client_mode.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -28,6 +29,7 @@ import 'package:zephyr/network/server/breeze_server_client.dart';
 import 'package:zephyr/network/server/breeze_server_ws.dart';
 import 'package:zephyr/network/server/server_endpoint.dart';
 import 'package:zephyr/network/server/server_http_client.dart';
+import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/comic_read/model/normal_comic_ep_info.dart';
 import 'package:zephyr/service/download/download_backend.dart';
@@ -39,6 +41,7 @@ import 'package:zephyr/service/download/models/download_task_json.dart';
 import 'package:zephyr/service/lifecycle/foreground_task/foreground_task_service.dart';
 import 'package:zephyr/service/lifecycle/ios_background_keep_alive_service.dart';
 import 'package:zephyr/service/lifecycle/ohos_background_task_service.dart';
+import 'package:zephyr/util/platform/browser_download.dart';
 import 'package:zephyr/util/platform/platform_compat.dart';
 
 /// 选了「下载到服务器」但没配置服务器地址时抛出。
@@ -99,6 +102,13 @@ class DownloadServiceManager {
         : _setting.downloadTargetMode;
   }
 
+  /// 服务端部署时指定：Web 的下载由浏览器存到用户的设备，不写服务端的下载队列。
+  bool saveToDevice = false;
+
+  /// 下载后是否会出现在下载书架里，需要先选目标文件夹。
+  bool get usesTargetFolder =>
+      mode == DownloadTargetMode.local && !saveToDevice;
+
   /// 是否配置了服务端地址。
   bool get hasServer => serverUrl.isNotEmpty;
 
@@ -149,8 +159,26 @@ class DownloadServiceManager {
   /// 按当前模式提交一批章节下载任务。
   Future<void> startDownloadTasks(List<DownloadTaskJson> tasks) async {
     if (tasks.isEmpty) return;
+    if (saveToDevice) return _saveToDevice(tasks);
     final backend = writeBackend;
     await backend.enqueueAll(tasks);
+  }
+
+  /// 每本漫画交给浏览器下载成一个 ZIP。
+  Future<void> _saveToDevice(List<DownloadTaskJson> tasks) async {
+    final client = ServerSession.instance.requireClient;
+    final comics = groupBy(
+      tasks,
+      (task) => buildDownloadTaskKey(task.from, task.comicId),
+    );
+    for (final chapters in comics.values) {
+      final url = await client.prepareDeviceDownload(
+        source: chapters.first.from,
+        comicId: chapters.first.comicId,
+        chapters: [for (final task in chapters) task.chapterKey],
+      );
+      downloadFromUrl(url);
+    }
   }
 
   /// 按当前模式提交单个章节下载任务。

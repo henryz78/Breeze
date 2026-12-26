@@ -72,11 +72,16 @@ async fn run() -> Result<()> {
     Ok(())
 }
 
-/// 按设置里的缓存上限定期清理（与 App 的「自动清理缓存」共用开关与上限）。
+/// 每 30 分钟按设置里的缓存上限清理（与 App 的「自动清理缓存」共用开关与上限），
+/// 磁盘快满时马上清理。
 async fn clean_cache_periodically(state: AppState) {
-    let mut interval = tokio::time::interval(Duration::from_secs(30 * 60));
-    loop {
+    let root = state.config.cache_root();
+    let mut interval = tokio::time::interval(Duration::from_secs(10));
+    for tick in 0u64.. {
         interval.tick().await;
+        if tick % 180 != 0 && storage::space_to_free(&root) == 0 {
+            continue;
+        }
         if let Err(error) = storage::enforce_cache_limit(&state).await {
             tracing::warn!("failed to clean the cache: {error:#}");
         }
