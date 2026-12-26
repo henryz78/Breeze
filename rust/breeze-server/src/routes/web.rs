@@ -3,8 +3,10 @@
 use std::path::Path;
 
 use axum::Router;
-use axum::http::{HeaderName, HeaderValue, Response, StatusCode, header};
-use tower::ServiceBuilder;
+use axum::extract::Request;
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Response, StatusCode, header};
+use tower::{ServiceBuilder, ServiceExt};
+use tower_http::decompression::DecompressionLayer;
 use tower_http::services::fs::ServeFileSystemResponseBody;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
@@ -52,9 +54,30 @@ pub fn router(web_dir: &Path) -> Router {
                 .layer(cache_control("no-cache"))
                 .service(files),
         );
+    let router = decompress_for_plain_clients(router);
     HEADERS.into_iter().fold(router, |router, (name, value)| {
         router.layer(SetResponseHeaderLayer::overriding(name, value))
     })
+}
+
+/// 部署包里的大文件只有压缩版；浏览器都支持压缩，但有的反向代理会去掉
+/// `Accept-Encoding`，这时解压后再返回。
+fn decompress_for_plain_clients(files: Router) -> Router {
+    let plain = files.clone().layer(DecompressionLayer::new());
+    Router::new().fallback(async move |mut request: Request| {
+        if accepts_compressed(request.headers()) {
+            return files.oneshot(request).await;
+        }
+        request.headers_mut().remove(header::ACCEPT_ENCODING);
+        plain.oneshot(request).await
+    })
+}
+
+fn accepts_compressed(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::ACCEPT_ENCODING)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.contains("gzip") || value.contains("br"))
 }
 
 /// 只给成功的响应加缓存头，避免浏览器长期记住 404。

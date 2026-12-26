@@ -7,6 +7,7 @@ pub mod files;
 pub mod image;
 pub mod image_store;
 pub mod log_forward;
+pub mod memory;
 pub mod plugin_fetch;
 pub mod plugin_runtime;
 pub mod storage;

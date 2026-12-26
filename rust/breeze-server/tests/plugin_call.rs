@@ -2,6 +2,8 @@
 
 mod common;
 
+use std::time::Duration;
+
 use axum::http::StatusCode;
 use breeze_server::app;
 use serde_json::json;
@@ -51,6 +53,39 @@ async fn plugin_call_get_comic_detail_passes_args() {
         json!("comic-42")
     );
     assert_eq!(body["data"]["data"]["normal"]["eps"][0]["id"], json!("ch1"));
+
+    handle.abort();
+}
+
+/// 空闲的插件会被释放，下次调用时自动重新加载；正在用的不受影响。
+#[tokio::test]
+async fn idle_plugins_are_released_and_reloaded_on_demand() {
+    let state = common::state();
+    let router = app(state.clone());
+    let uuid = "it-idle-uuid";
+    let (base, handle) = common::spawn_image_server().await;
+    let script = common::test_plugin_script(uuid, &base).replace(
+        "module.exports = {",
+        "let calls = 0;\nmodule.exports = {\n  count: async () => ({ calls: ++calls }),\n  \
+         slow: async () => { await new Promise((r) => setTimeout(r, 800)); return { ok: true }; },",
+    );
+    common::install_script(&state, uuid, &script).await;
+    let uri = format!("/api/v1/plugins/{uuid}/call");
+    let call = |name: &str| common::post(&router, &uri, json!({ "fnPath": name, "args": {} }));
+
+    assert_eq!(call("count").await.json()["data"]["calls"], json!(1));
+    assert_eq!(state.plugins.release_idle(Duration::from_secs(60)).await, 0);
+    assert_eq!(call("count").await.json()["data"]["calls"], json!(2));
+
+    let (slow, _) = tokio::join!(call("slow"), async {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        state.plugins.release_idle(Duration::ZERO).await
+    });
+    assert_eq!(slow.status, StatusCode::OK, "{}", slow.text());
+    assert_eq!(call("count").await.json()["data"]["calls"], json!(3));
+
+    assert_eq!(state.plugins.release_idle(Duration::ZERO).await, 1);
+    assert_eq!(call("count").await.json()["data"]["calls"], json!(1));
 
     handle.abort();
 }

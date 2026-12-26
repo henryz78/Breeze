@@ -574,8 +574,10 @@ Future<void> _initWebServices() async {
   _startupStage = '初始化本机偏好';
   await LocalPreferenceStore.ensureLoaded();
 
+  // 解码后的图片是网页内存的大头。上限取 App 的一半：手机浏览器内存紧张时会直接
+  // 重载页面，而往回翻时重新解码很快（文件还在浏览器缓存里）。
   PaintingBinding.instance.imageCache
-    ..maximumSizeBytes = 200 * 1024 * 1024
+    ..maximumSizeBytes = 100 * 1024 * 1024
     ..maximumSize = 50;
 
   _startupStage = '打开数据库';

@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 use breeze_server::config::{Config, ParsedArgs, USAGE};
-use breeze_server::services::{log_forward, storage};
+use breeze_server::services::{log_forward, memory, storage};
 use breeze_server::{AppState, app};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -12,8 +12,12 @@ use tracing_subscriber::EnvFilter;
 /// 收到退出信号后，等待进行中的请求完成的最长时间。
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 
-#[tokio::main]
-async fn main() -> Result<()> {
+fn main() -> Result<()> {
+    memory::configure_allocator();
+    tokio::runtime::Runtime::new()?.block_on(run())
+}
+
+async fn run() -> Result<()> {
     init_tracing();
 
     let ParsedArgs::Run(config) = Config::parse_args(std::env::args().skip(1))? else {
@@ -37,6 +41,7 @@ async fn main() -> Result<()> {
         sync_service.scheduler_loop(shutdown_rx).await;
     });
     let cache_cleaner = tokio::spawn(clean_cache_periodically(state.clone()));
+    let plugin_releaser = tokio::spawn(memory::release_idle_plugins(state.clone()));
     let log_forward = tokio::spawn(log_forward::follow_setting(state.clone()));
     warn_about_auth(&state);
     let router = app(state);
@@ -62,6 +67,7 @@ async fn main() -> Result<()> {
     let _ = shutdown_tx.send(true);
     scheduler.abort();
     cache_cleaner.abort();
+    plugin_releaser.abort();
     log_forward.abort();
     Ok(())
 }

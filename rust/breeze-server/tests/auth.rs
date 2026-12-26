@@ -245,6 +245,35 @@ async fn web_files_are_public_and_unknown_paths_open_the_app() {
     assert_eq!(escaped.text(), "<html>breeze</html>");
 }
 
+/// 部署包里的大文件只有压缩版，不支持压缩的客户端也要能拿到原文。
+#[tokio::test]
+async fn compressed_only_files_work_for_every_client() {
+    const GZIPPED_ENGINE: &[u8] = &[
+        31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 75, 205, 75, 207, 204, 75, 5, 0, 141, 26, 168, 232, 6,
+        0, 0, 0,
+    ];
+    let mut config = secure_config();
+    let web = config.data_dir.join("web");
+    std::fs::create_dir_all(&web).unwrap();
+    std::fs::write(web.join("index.html"), "<html></html>").unwrap();
+    std::fs::write(web.join("engine.wasm.gz"), GZIPPED_ENGINE).unwrap();
+    config.web_dir = Some(web);
+    let router = app(AppState::new(config).unwrap());
+
+    for accept in ["gzip, deflate", "gzip, deflate, br"] {
+        let headers = [("accept-encoding", accept)];
+        let response = send(&router, Method::GET, "/engine.wasm", &headers, Value::Null).await;
+        assert_eq!(response.headers["content-encoding"], "gzip");
+        assert_eq!(response.body, GZIPPED_ENGINE);
+    }
+    for headers in [&[][..], &[("accept-encoding", "identity")]] {
+        let response = send(&router, Method::GET, "/engine.wasm", headers, Value::Null).await;
+        assert!(!response.headers.contains_key("content-encoding"));
+        assert_eq!(response.headers["content-type"], "application/wasm");
+        assert_eq!(response.text(), "engine");
+    }
+}
+
 #[tokio::test]
 async fn json_responses_are_compressed() {
     let router = app(common::state());

@@ -82,9 +82,21 @@ struct RuntimeState {
     init: InitState,
 }
 
-/// 单个 runtime 的状态槽：安装过程持有写锁，天然合并并发首调，
-/// 又不会让一个插件的编译挡住其它插件。
-type RuntimeSlot = Arc<RwLock<Option<RuntimeState>>>;
+/// 单个 runtime 的状态槽。
+///
+/// 使用者在整个调用期间持有它的 `Arc`，[`PluginService::release_idle`] 据此判断
+/// runtime 是否还在用。
+#[derive(Debug, Default)]
+struct RuntimeSlot {
+    /// 安装过程持有写锁，天然合并并发首调，又不会让一个插件的编译挡住其它插件。
+    state: RwLock<Option<RuntimeState>>,
+}
+
+#[derive(Debug)]
+struct RuntimeEntry {
+    slot: Arc<RuntimeSlot>,
+    last_used: Instant,
+}
 
 /// 调试 bundle 的短期缓存。
 #[derive(Clone, Debug)]
@@ -97,7 +109,7 @@ struct DebugBundle {
 #[derive(Debug)]
 pub struct PluginService {
     db: Db,
-    runtimes: Mutex<HashMap<String, RuntimeSlot>>,
+    runtimes: Mutex<HashMap<String, RuntimeEntry>>,
     debug_bundles: Mutex<HashMap<String, DebugBundle>>,
     /// `isJm()` 探测结果，按「runtime + revision」记忆。
     jm_checks: Mutex<HashMap<String, bool>>,
@@ -117,30 +129,61 @@ impl PluginService {
         &self.db
     }
 
+    /// 登记一次使用；返回的 `Arc` 要一直持有到调用结束。
+    async fn use_runtime(&self, runtime_name: &str) -> Arc<RuntimeSlot> {
+        let mut runtimes = self.runtimes.lock().await;
+        let entry = runtimes
+            .entry(runtime_name.to_string())
+            .or_insert_with(|| RuntimeEntry {
+                slot: Arc::default(),
+                last_used: Instant::now(),
+            });
+        entry.last_used = Instant::now();
+        Arc::clone(&entry.slot)
+    }
+
+    /// 释放超过 `idle` 没有用过的 runtime，返回释放的个数；下次调用时会自动重新加载。
+    ///
+    /// 每个 runtime 常驻约 5 MB，装了很多插件时这是服务端内存的大头。
+    pub async fn release_idle(&self, idle: Duration) -> usize {
+        // 全程持锁：避免刚重新加载的 runtime 被这里误删。
+        let mut runtimes = self.runtimes.lock().await;
+        let names: Vec<String> = runtimes
+            .iter()
+            .filter(|(_, entry)| {
+                Arc::strong_count(&entry.slot) == 1 && entry.last_used.elapsed() >= idle
+            })
+            .map(|(name, _)| name.clone())
+            .collect();
+        for name in &names {
+            runtimes.remove(name);
+            drop_qjs_runtime(name).await;
+        }
+        names.len()
+    }
+
     /// 确认 runtime 已加载当前脚本，并在后台跑 `init`。
     ///
     /// `init` 只做 URL 测速 / 登录预热，与 App 一样不阻塞、失败也不影响实际调用。
-    /// 返回本次使用的 script revision，便于调用方在日志里对齐。
-    pub async fn ensure_ready(&self, uuid: &str, runtime_name: &str) -> Result<String> {
+    /// 返回本次使用的 runtime（持有到调用结束）与 script revision。
+    async fn ensure_ready(
+        &self,
+        uuid: &str,
+        runtime_name: &str,
+    ) -> Result<(Arc<RuntimeSlot>, String)> {
         let info =
             plugins::get(&self.db, uuid)?.with_context(|| format!("unknown plugin {uuid}"))?;
         if info.is_deleted {
             bail!("plugin {uuid} is deleted");
         }
-        let slot = Arc::clone(
-            self.runtimes
-                .lock()
-                .await
-                .entry(runtime_name.to_string())
-                .or_default(),
-        );
+        let slot = self.use_runtime(runtime_name).await;
         // 最常见的情形：脚本没变。只比对 revision，不必每次调用都读出整份脚本。
         if !info.debug
-            && slot.read().await.as_ref().is_some_and(|state| {
+            && slot.state.read().await.as_ref().is_some_and(|state| {
                 state.revision == info.script_revision && state.init != InitState::Failed
             })
         {
-            return Ok(info.script_revision);
+            return Ok((slot, info.script_revision));
         }
 
         let (script, revision) = self.resolve_bundle(&info, uuid).await?;
@@ -149,15 +192,16 @@ impl PluginService {
         }
         // 快路径：已有 runtime、revision 一致且 init 不需要重试。
         if slot
+            .state
             .read()
             .await
             .as_ref()
             .is_some_and(|state| state.revision == revision && state.init != InitState::Failed)
         {
-            return Ok(revision);
+            return Ok((slot, revision));
         }
 
-        let mut state = slot.write().await;
+        let mut state = slot.state.write().await;
         if !state
             .as_ref()
             .is_some_and(|state| state.revision == revision)
@@ -184,7 +228,8 @@ impl PluginService {
                 revision.clone(),
             ));
         }
-        Ok(revision)
+        drop(state);
+        Ok((slot, revision))
     }
 
     /// 解析本次要加载的脚本与 revision。
@@ -248,12 +293,13 @@ impl PluginService {
     /// 用一次性的 runtime 跑插件 `getInfo`，返回解析后的 JSON。
     ///
     /// 客户端安装 / 更新插件时需要先知道 uuid 与版本；Web 瘦客户端没有本地
-    /// QJS，这一步同样由服务端代跑（不落库、不常驻）。
+    /// QJS，这一步同样由服务端代跑（不落库，空闲后释放）。
     pub async fn inspect_script(&self, script: &str) -> Result<Value> {
         let trimmed = script.trim();
         if trimmed.is_empty() {
             bail!("script is required");
         }
+        let _in_use = self.use_runtime(INSPECT_RUNTIME).await;
         let raw = qjs::qjs_task_call(
             INSPECT_RUNTIME.to_string(),
             String::new(),
@@ -296,7 +342,7 @@ impl PluginService {
         args: &Value,
         task_group: &str,
     ) -> Result<Vec<u8>> {
-        self.ensure_ready(uuid, runtime_name).await?;
+        let _in_use = self.ensure_ready(uuid, runtime_name).await?;
         qjs::qjs_task_call(
             runtime_name.to_string(),
             task_group.to_string(),
@@ -340,7 +386,7 @@ impl PluginService {
             timeout_ms,
             task_group,
         } = request;
-        self.ensure_ready(uuid, runtime_name).await?;
+        let _in_use = self.ensure_ready(uuid, runtime_name).await?;
 
         let mut extern_data = extern_data.as_object().cloned().unwrap_or_default();
         extern_data
@@ -387,7 +433,7 @@ impl PluginService {
         if uuid == breeze_core::builtin_plugins::JM_PLUGIN_UUID {
             return true;
         }
-        let Ok(revision) = self.ensure_ready(uuid, runtime_name).await else {
+        let Ok((_in_use, revision)) = self.ensure_ready(uuid, runtime_name).await else {
             return false;
         };
         let key = format!("{runtime_name}::{revision}");
@@ -405,9 +451,7 @@ impl PluginService {
     /// 释放 runtime（插件被删除 / 升级时使用）。
     pub async fn drop_runtime(&self, runtime_name: &str) {
         self.runtimes.lock().await.remove(runtime_name);
-        if let Err(error) = qjs::qjs_drop_runtime(runtime_name.to_string()).await {
-            tracing::debug!("drop qjs runtime {runtime_name} failed: {error}");
-        }
+        drop_qjs_runtime(runtime_name).await;
     }
 
     /// 插件的 `getInfo` 内容（`getInfoJson` 解析结果）。
@@ -418,8 +462,14 @@ impl PluginService {
     }
 }
 
+async fn drop_qjs_runtime(runtime_name: &str) {
+    if let Err(error) = qjs::qjs_drop_runtime(runtime_name.to_string()).await {
+        tracing::debug!("drop qjs runtime {runtime_name} failed: {error}");
+    }
+}
+
 /// 后台执行一次 `init`；runtime 期间被换掉时丢弃结果。
-async fn run_init(slot: RuntimeSlot, uuid: String, runtime_name: String, revision: String) {
+async fn run_init(slot: Arc<RuntimeSlot>, uuid: String, runtime_name: String, revision: String) {
     let result = qjs::qjs_task_call(
         runtime_name,
         String::new(),
@@ -441,7 +491,7 @@ async fn run_init(slot: RuntimeSlot, uuid: String, runtime_name: String, revisio
             InitState::Failed
         }
     };
-    if let Some(state) = slot.write().await.as_mut()
+    if let Some(state) = slot.state.write().await.as_mut()
         && state.revision == revision
     {
         state.init = outcome;

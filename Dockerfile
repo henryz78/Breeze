@@ -43,18 +43,31 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cp /target/release/breeze-server /breeze-server
 
 # ---- 运行 ----
-FROM debian:bookworm-slim
+# 只带服务端依赖的动态库、根证书、时区和一份 busybox（排查问题用的 sh、rm 等命令），
+# 比直接用 debian:bookworm-slim 小约 70 MB。
+FROM debian:bookworm-slim AS rootfs
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/* \
-    && useradd --uid 1000 --create-home breeze \
-    && install -d -o breeze -g breeze /data
-COPY --from=server /breeze-server /usr/local/bin/breeze-server
+    && apt-get install -y --no-install-recommends busybox-static ca-certificates tzdata
+COPY --from=server /breeze-server /rootfs/usr/local/bin/breeze-server
+RUN cd /rootfs \
+    && mkdir -p bin etc/ssl/certs usr/share \
+    && ldd usr/local/bin/breeze-server | grep -o '/[^ ]*' | xargs cp -L --parents -t . \
+    && cp /bin/busybox bin/ \
+    && chroot . /bin/busybox --install -s /bin \
+    && cp /etc/ssl/certs/ca-certificates.crt etc/ssl/certs/ \
+    && cp -r /usr/share/zoneinfo usr/share/ \
+    && echo 'breeze:x:1000:1000::/data:/bin/sh' > etc/passwd \
+    && echo 'breeze:x:1000:' > etc/group \
+    && echo 'hosts: files dns' > etc/nsswitch.conf \
+    && install -d -m 1777 tmp \
+    && install -d -o 1000 -g 1000 data
+
+FROM scratch
+COPY --from=rootfs /rootfs /
 COPY --from=web /src/build/web /app/web
 ENV BREEZE_DATA_DIR=/data BREEZE_WEB_DIR=/app/web BREEZE_PORT=8080
 USER breeze
 VOLUME /data
 EXPOSE 8080
-HEALTHCHECK --start-period=10s CMD ["bash", "-c", \
-    "exec 3<>/dev/tcp/127.0.0.1/$BREEZE_PORT && printf 'GET /api/v1/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
+HEALTHCHECK --start-period=10s CMD wget -q -O /dev/null "http://127.0.0.1:$BREEZE_PORT/api/v1/health"
 CMD ["breeze-server"]
