@@ -4,10 +4,14 @@ import 'dart:js_interop';
 import 'package:path/path.dart' as p;
 import 'package:web/web.dart' as web;
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/network/server/breeze_server_client.dart';
 import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 const int _uploadConcurrency = 4;
+
+/// 单次请求的大小：反向代理常限制请求体（Unikraft 为 8 MB），更大的文件分块传。
+const int _chunkBytes = 4 * 1024 * 1024;
 
 /// 选择文件并上传到服务端的 [directory]，返回服务端路径；用户取消时为空。
 ///
@@ -81,16 +85,11 @@ Future<List<String>> _upload(
   Future<void> worker() async {
     while (next < files.length) {
       final index = next++;
-      // 直接交给浏览器发送：内容从磁盘读取，不进内存。
-      final response = await web.window
-          .fetch(
-            client.fileContentUri(paths[index]).toString().toJS,
-            web.RequestInit(method: 'PUT', body: files[index].$2),
-          )
-          .toDart;
-      if (!response.ok) {
+      try {
+        await _uploadFile(client, paths[index], files[index].$2);
+      } catch (_) {
         next = files.length;
-        throw StateError(t.web.uploadFailed(status: response.status));
+        rethrow;
       }
     }
   }
@@ -99,4 +98,41 @@ Future<List<String>> _upload(
     for (var i = 0; i < _uploadConcurrency; i++) worker(),
   ]);
   return paths;
+}
+
+Future<void> _uploadFile(
+  BreezeServerClient client,
+  String path,
+  web.File file,
+) async {
+  if (file.size <= _chunkBytes) return _put(client.fileContentUri(path), file);
+  // 传完才改成正式名字，中途失败不会留下或覆盖出不完整的文件。
+  final partial = '$path.part';
+  try {
+    for (var offset = 0; offset < file.size; offset += _chunkBytes) {
+      await _put(
+        client.fileContentUri(partial, offset: offset),
+        file.slice(offset, offset + _chunkBytes),
+      );
+    }
+    await client.runFileOperation('rename', <String, Object?>{
+      'path': partial,
+      'to': path,
+    });
+  } catch (_) {
+    client.runFileOperation('delete', <String, Object?>{
+      'path': partial,
+    }).ignore();
+    rethrow;
+  }
+}
+
+/// 直接交给浏览器发送：内容从磁盘读取，不进内存。
+Future<void> _put(Uri uri, web.Blob body) async {
+  final response = await web.window
+      .fetch(uri.toString().toJS, web.RequestInit(method: 'PUT', body: body))
+      .toDart;
+  if (!response.ok) {
+    throw StateError(t.web.uploadFailed(status: response.status));
+  }
 }

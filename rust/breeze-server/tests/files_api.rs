@@ -35,6 +35,24 @@ async fn exists(router: &Router, path: &str) -> bool {
 }
 
 #[tokio::test]
+async fn large_files_can_be_uploaded_in_parts() {
+    let router = app(common::state());
+    let put = async |offset: u64, content: &str| {
+        let uri = format!("/api/v1/files/content?path=/cache/up/a.zip&offset={offset}");
+        common::call_raw(&router, Method::PUT, &uri, &[], Some(content))
+            .await
+            .status
+    };
+    assert_eq!(put(4, "late").await, StatusCode::NOT_FOUND);
+    assert_eq!(put(0, "abcd").await, StatusCode::NO_CONTENT);
+    assert_eq!(put(4, "ef").await, StatusCode::NO_CONTENT);
+    // 重传同一块不会写出多余内容；漏传会被拒绝。
+    assert_eq!(put(4, "e").await, StatusCode::NO_CONTENT);
+    assert_eq!(put(6, "g").await, StatusCode::CONFLICT);
+    assert_eq!(read(&router, "/cache/up/a.zip").await.text(), "abcde");
+}
+
+#[tokio::test]
 async fn files_can_be_written_listed_moved_and_deleted() {
     let router = app(common::state());
     write(&router, "/cache/work/a/1.txt", "one").await;

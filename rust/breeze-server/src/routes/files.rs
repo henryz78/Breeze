@@ -37,7 +37,7 @@ pub struct ContentQuery {
     /// 读完即删，用于一次性的导出文件。
     #[serde(default)]
     once: bool,
-    /// 只读一段：起始位置与长度。
+    /// 只读一段：起始位置与长度。写入时表示从这里接着写，用于分块上传。
     #[serde(default)]
     offset: u64,
     length: Option<u64>,
@@ -175,6 +175,8 @@ impl Drop for Discard {
 }
 
 /// `PUT /api/v1/files/content`：边收边写，传完才替换目标文件。
+///
+/// `offset` 大于 0 时直接写进已有文件：反向代理常限制单次请求的大小，大文件要分块传。
 pub async fn write(
     State(state): State<AppState>,
     Query(query): Query<ContentQuery>,
@@ -183,14 +185,38 @@ pub async fn write(
     let path = FileSpace::new(&state.config)
         .resolve(&query.path)
         .map_err(io_error)?;
+    if query.offset > 0 {
+        let mut file = tokio::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .await
+            .map_err(io_error)?;
+        if file.metadata().await?.len() < query.offset {
+            return Err(ApiError::conflict("the previous part is incomplete"));
+        }
+        file.set_len(query.offset).await?;
+        file.seek(SeekFrom::Start(query.offset)).await?;
+        save_body(file, body).await?;
+        return Ok(StatusCode::NO_CONTENT);
+    }
     let temporary = breeze_core::paths::temporary_path_for(&path);
     let discard = Discard(Some(temporary.clone()));
     if let Some(parent) = path.parent() {
         tokio::fs::create_dir_all(parent).await.map_err(io_error)?;
     }
-    let mut file = tokio::fs::File::create(&temporary)
+    let file = tokio::fs::File::create(&temporary)
         .await
         .map_err(io_error)?;
+    save_body(file, body).await?;
+    tokio::fs::rename(&temporary, &path)
+        .await
+        .map_err(io_error)?;
+    let mut discard = discard;
+    discard.0 = None;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn save_body(mut file: tokio::fs::File, body: Body) -> ApiResult<()> {
     let mut body = body.into_data_stream();
     while let Some(chunk) = body.next().await {
         let chunk =
@@ -198,13 +224,7 @@ pub async fn write(
         file.write_all(&chunk).await?;
     }
     file.flush().await?;
-    drop(file);
-    tokio::fs::rename(&temporary, &path)
-        .await
-        .map_err(io_error)?;
-    let mut discard = discard;
-    discard.0 = None;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
 
 fn io_error(error: std::io::Error) -> ApiError {
