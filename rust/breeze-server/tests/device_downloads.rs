@@ -42,6 +42,7 @@ async fn streams_a_zip_without_touching_the_disk() {
     let response = common::get(&router, &url).await;
     assert_eq!(response.status, StatusCode::OK, "{}", response.text());
     assert_eq!(response.headers["content-type"], "application/zip");
+    assert_eq!(response.headers["x-accel-buffering"], "no");
     let disposition = response.headers["content-disposition"].to_str().unwrap();
     assert!(disposition.contains("Test Comic.zip"), "{disposition}");
 

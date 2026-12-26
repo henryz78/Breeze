@@ -348,6 +348,8 @@ fn zip_response(stream: ReceiverStream<io::Result<Bytes>>, file_name: &str) -> R
         HeaderValue::from_static("application/zip"),
     );
     headers.insert(header::CONTENT_DISPOSITION, content_disposition(file_name));
+    // 有的反向代理会攒完整个响应才转发，浏览器会一直没反应。
+    headers.insert("x-accel-buffering", HeaderValue::from_static("no"));
     response
 }
 
