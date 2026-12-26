@@ -3,7 +3,7 @@
 
 # ---- Web 端 ----
 # 产物与 CPU 架构无关，始终在构建机的架构上编译。
-FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS web
+FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS web-build
 ARG FLUTTER_VERSION=3.50.0
 RUN apt-get update \
     && apt-get install -y --no-install-recommends brotli ca-certificates curl git python3 unzip xz-utils \
@@ -26,6 +26,10 @@ COPY web web
 COPY lib lib
 RUN flutter build web --wasm --release --no-web-resources-cdn \
     && script/web/package.sh build/web /fonts
+
+# 只含网页文件。CI 只编译一次，再用 `--build-context web=<目录>` 给各架构共用。
+FROM scratch AS web
+COPY --from=web-build /src/build/web /
 
 # ---- 服务端 ----
 FROM rust:1.96.1-slim-bookworm AS server
@@ -64,7 +68,7 @@ RUN cd /rootfs \
 
 FROM scratch
 COPY --from=rootfs /rootfs /
-COPY --from=web /src/build/web /app/web
+COPY --from=web / /app/web
 ENV BREEZE_DATA_DIR=/data BREEZE_WEB_DIR=/app/web BREEZE_PORT=8080
 USER breeze
 VOLUME /data

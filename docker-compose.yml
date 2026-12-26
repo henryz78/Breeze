@@ -1,8 +1,9 @@
 # Breeze 自托管，说明见 docs/self-hosting.md。
 services:
   breeze:
+    image: ghcr.io/henryz78/breeze-web:latest
+    # 想自己构建时用 `docker compose up -d --build`。
     build: .
-    image: breeze-web
     ports:
       - "8080:8080"
     volumes:

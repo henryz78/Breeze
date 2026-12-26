@@ -79,10 +79,17 @@ void main() {
       store.updateServerUrl('   ');
       expect(store.state.serverUrl, isEmpty);
 
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      final persisted = await database.userSettings.get();
-      expect(persisted, isNotNull);
-      expect(persisted!.globalSetting.serverUrl, isEmpty);
+      // 写库在后台依次进行，机器忙时会晚一些，等到最后一次写入落库为止。
+      var persisted = await database.userSettings.get();
+      for (
+        var attempt = 0;
+        attempt < 100 && persisted?.globalSetting.serverUrl != '';
+        attempt++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        persisted = await database.userSettings.get();
+      }
+      expect(persisted?.globalSetting.serverUrl, isEmpty);
     });
 
     test('updateDownloadTargetMode 切换并记录修改时间', () async {

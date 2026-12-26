@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:zephyr/database/database.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/sync/sync_device_id.dart';
@@ -18,6 +19,7 @@ class TestDatabaseHelper {
 
   static Future<void> setUpTestDatabase() async {
     _tempDir = await Directory.systemTemp.createTemp('breeze_test_');
+    PathProviderPlatform.instance = _TempPathProvider(_tempDir!.path);
     _database = await Database.open(
       path: p.join(_tempDir!.path, 'breeze.sqlite3'),
       legacyObjectBoxDir: p.join(_tempDir!.path, 'missing_objectbox'),
@@ -44,6 +46,26 @@ class TestDatabaseHelper {
     await database.downloads.removeAll();
     await database.readChapters.removeAll();
   }
+}
+
+/// 把应用目录指到测试的临时目录：测试进程没有真实平台实现，也不该写用户目录。
+class _TempPathProvider extends PathProviderPlatform {
+  _TempPathProvider(this._root);
+
+  final String _root;
+
+  @override
+  Future<String?> getApplicationSupportPath() async => p.join(_root, 'support');
+
+  @override
+  Future<String?> getApplicationDocumentsPath() async =>
+      p.join(_root, 'documents');
+
+  @override
+  Future<String?> getApplicationCachePath() async => p.join(_root, 'cache');
+
+  @override
+  Future<String?> getTemporaryPath() async => p.join(_root, 'tmp');
 }
 
 /// 构造一个测试用的 UnifiedComicFavorite。

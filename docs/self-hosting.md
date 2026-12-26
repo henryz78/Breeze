@@ -6,12 +6,14 @@
 ## 用 Docker 部署
 
 ```bash
-git clone https://github.com/breeze-project-org/Breeze.git
+git clone --depth 1 -b web https://github.com/henryz78/Breeze.git
 cd Breeze
-docker compose up -d --build
+docker compose up -d
 ```
 
-首次构建要下载 Flutter SDK 并编译前后端，耗时较长，建议预留 4 GB 内存和 15 GB 磁盘。
+会直接下载构建好的镜像（`ghcr.io/henryz78/breeze-web`，支持 amd64 与 arm64）。
+下载不了时会自动改为在本机构建，也可以加 `--build` 主动构建：要下载 Flutter SDK 并编译前后端，
+耗时较长，建议预留 4 GB 内存和 15 GB 磁盘。
 
 打开 `http://<服务器地址>:8080`，第一次访问会要求设置密码（至少 8 位）。**请部署后马上设置**：
 设置之前，任何能访问这个端口的人都可以抢先设置。也可以在 `docker-compose.yml` 里用
@@ -22,11 +24,14 @@ docker compose up -d --build
 ### 更新
 
 ```bash
-git pull
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```
 
 数据库会自动升级。更新前建议先备份数据。
+
+每次推送到 `web` 分支，通过测试后都会更新 `latest`，并另存一个带日期和提交号的标签
+（如 `20261226-675d2cd`）。新版本有问题时，把 `docker-compose.yml` 里的 `latest` 换成旧标签即可退回。
 
 ### 数据与备份
 
