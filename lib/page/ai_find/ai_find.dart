@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:uuid/uuid.dart';
 import 'package:zephyr/database/plugin_config.dart';
+import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/search_result/models/unified_plugin_search.dart';
 import 'package:zephyr/util/json/json_value.dart';
 import 'package:zephyr/widgets/comic_entry/models/unified_comic_list_item_mapper.dart';
@@ -33,16 +35,38 @@ class AiFindPick {
     this.tags = const [],
   });
 
+  factory AiFindPick.fromJson(Map<String, dynamic> json) => AiFindPick(
+    comic: ComicSimplifyEntryInfo.fromJson(asJsonMap(json['comic'])),
+    reason: '${json['reason']}',
+    tags: [for (final tag in asJsonList(json['tags'])) '$tag'],
+  );
+
   final ComicSimplifyEntryInfo comic;
   final String reason;
 
   /// 漫画源里的真实标签；只有按标签找时才有。
   final List<String> tags;
+
+  Map<String, dynamic> toJson() => {
+    'comic': comic.toJson(),
+    'reason': reason,
+    'tags': tags,
+  };
 }
 
 /// 一问一答。
 class AiFindTurn {
   AiFindTurn({required this.text, this.image});
+
+  AiFindTurn.fromJson(Map<String, dynamic> json)
+    : text = '${json['text']}',
+      image = null,
+      reply = '${json['reply']}',
+      summarized = json['summarized'] == true,
+      picks = [
+        for (final pick in asJsonListOfMaps(json['picks']))
+          AiFindPick.fromJson(pick),
+      ];
 
   final String text;
   final Uint8List? image;
@@ -55,6 +79,27 @@ class AiFindTurn {
   /// 这次新记住的长期偏好，没有时为空。
   String remembered = '';
   String? error;
+
+  /// 已经压缩进摘要，不再发给 AI。
+  bool summarized = false;
+
+  /// 给 AI 看的回答：带上推荐的编号、理由和标签，用户说「第二部」「换一批」时才知道指什么。
+  String get answer => [
+    if (reply case final reply? when reply.isNotEmpty) reply,
+    for (final (index, pick) in picks.indexed)
+      [
+        '${index + 1}. 《${pick.comic.title}》${pick.reason}',
+        if (pick.tags.isNotEmpty) '（${pick.tags.take(10).join('、')}）',
+      ].join(),
+  ].join('\n');
+
+  /// 图片太大，不保存，只留下发过图片的记号。
+  Map<String, dynamic> toJson() => {
+    'text': image == null ? text : '[${t.aiFind.image}] $text'.trim(),
+    'reply': reply,
+    'summarized': summarized,
+    'picks': [for (final pick in picks) pick.toJson()],
+  };
 
   bool get isRunning => reply == null && error == null;
 
@@ -89,43 +134,82 @@ class AiFindTurn {
   }
 }
 
-/// 发给服务器的对话：[current] 之前有结果的问答，加上 [current] 本身。
-List<Map<String, dynamic>> aiFindMessages(
-  List<AiFindTurn> turns,
-  AiFindTurn current,
-) {
-  Map<String, dynamic> question(AiFindTurn turn) => {
-    'role': 'user',
-    'text': turn.text,
-    if (turn.image case final image?)
-      'image': 'data:${_imageType(image)};base64,${base64Encode(image)}',
-  };
-  return [
-    for (final turn in turns.takeWhile((turn) => turn != current))
-      if (turn.reply case final reply?) ...[
-        question(turn),
-        {
-          'role': 'assistant',
-          // 带上书名，接着说「换一批」「不要这部」时它才知道指什么。
-          'text': [
-            reply,
-            for (final pick in turn.picks) '《${pick.comic.title}》',
-          ].join('\n'),
-        },
-      ],
-    question(current),
-  ];
-}
+/// 一段对话，存在服务器上，刷新网页或换设备后可以接着聊；会随完整备份导出。
+class AiFindChat {
+  AiFindChat({String? sessionId, this.summary = '', List<AiFindTurn>? turns})
+    : sessionId = sessionId ?? const Uuid().v4(),
+      turns = turns ?? [];
 
-/// [current] 之前已经推荐过的漫画，继续找时服务器会跳过。
-List<Map<String, String>> aiFindShown(
-  List<AiFindTurn> turns,
-  AiFindTurn current,
-) => [
-  for (final turn in turns.takeWhile((turn) => turn != current))
-    for (final pick in turn.picks)
-      {'source': pick.comic.from, 'id': pick.comic.id},
-];
+  static const String _configName = 'breeze.ai_find';
+
+  final String sessionId;
+  final List<AiFindTurn> turns;
+
+  /// 较早的对话太长时，由服务器压缩成的摘要。
+  String summary;
+
+  static Future<AiFindChat> load() async {
+    final text = await loadPluginConfigValueJson(_configName, 'chat', '{}');
+    final chat = asJsonMap((jsonDecode(text) as Map)['value']);
+    return AiFindChat(
+      sessionId: chat['sessionId'] as String?,
+      summary: '${chat['summary'] ?? ''}',
+      turns: [
+        for (final turn in asJsonListOfMaps(chat['turns']))
+          AiFindTurn.fromJson(turn),
+      ],
+    );
+  }
+
+  Future<void> save() => savePluginConfigValue(_configName, 'chat', {
+    'sessionId': sessionId,
+    'summary': summary,
+    'turns': [
+      for (final turn in turns)
+        if (turn.reply != null) turn.toJson(),
+    ],
+  });
+
+  /// [current] 之前要原样发给 AI 的问答。
+  Iterable<AiFindTurn> _before(AiFindTurn current) => turns
+      .takeWhile((turn) => turn != current)
+      .where((turn) => !turn.summarized && turn.answer.isNotEmpty);
+
+  /// 发给服务器的对话：[current] 之前有结果的问答，加上 [current] 本身。
+  List<Map<String, dynamic>> messages(AiFindTurn current) {
+    Map<String, dynamic> question(AiFindTurn turn) => {
+      'role': 'user',
+      'text': turn.text,
+      if (turn.image case final image?)
+        'image': 'data:${_imageType(image)};base64,${base64Encode(image)}',
+    };
+    return [
+      for (final turn in _before(current)) ...[
+        question(turn),
+        {'role': 'assistant', 'text': turn.answer},
+      ],
+      question(current),
+    ];
+  }
+
+  /// [current] 之前已经推荐过的漫画，继续找时服务器会跳过。
+  List<Map<String, String>> shown(AiFindTurn current) => [
+    for (final turn in turns.takeWhile((turn) => turn != current))
+      for (final pick in turn.picks)
+        {'source': pick.comic.from, 'id': pick.comic.id},
+  ];
+
+  /// 处理查找 [current] 时服务器推来的一条事件。
+  void apply(AiFindTurn current, Map<String, dynamic> event) {
+    if (event['type'] != 'summary') return current.apply(event);
+    summary = '${event['text']}';
+    // 一问一答是两条。
+    final count = (event['messages'] as num) ~/ 2;
+    for (final turn in _before(current).take(count).toList()) {
+      turn.summarized = true;
+    }
+  }
+}
 
 /// 看文件开头判断格式：浏览器给的类型可能为空，后缀也可能是错的。
 String _imageType(Uint8List bytes) => switch (bytes.firstOrNull) {

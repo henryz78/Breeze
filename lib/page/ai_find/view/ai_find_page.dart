@@ -5,7 +5,6 @@ import 'package:auto_route/auto_route.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:uuid/uuid.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -33,13 +32,47 @@ class AiFindPage extends ConsumerStatefulWidget {
 class _AiFindPageState extends ConsumerState<AiFindPage> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
-  final List<AiFindTurn> _turns = [];
-  String _sessionId = const Uuid().v4();
+  AiFindChat _chat = AiFindChat();
+  bool _isLoading = true;
+
+  /// 上次的对话没有读出来时不保存，免得把它盖掉。
+  bool _canSave = false;
   Uint8List? _image;
 
   /// 正在进行的查找；取消订阅会断开连接，服务器随之停止。
   AiFindTurn? _current;
   StreamSubscription<Map<String, dynamic>>? _subscription;
+
+  List<AiFindTurn> get _turns => _chat.turns;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final chat = await AiFindChat.load();
+      if (!mounted) return;
+      _chat = chat;
+      _canSave = true;
+    } catch (error) {
+      if (!mounted) return;
+      showErrorToast('$error');
+    }
+    setState(() => _isLoading = false);
+    _scrollToEnd();
+  }
+
+  Future<void> _save() async {
+    if (!_canSave) return;
+    try {
+      await _chat.save();
+    } catch (error) {
+      showErrorToast('$error');
+    }
+  }
 
   @override
   void dispose() {
@@ -69,7 +102,8 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
 
   void _send() {
     final text = _input.text.trim();
-    if (_current != null || (text.isEmpty && _image == null)) return;
+    if (_isLoading || _current != null) return;
+    if (text.isEmpty && _image == null) return;
     final turn = AiFindTurn(text: text, image: _image);
     _turns.add(turn);
     _input.clear();
@@ -92,11 +126,12 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
     _scrollToEnd();
     try {
       final events = await ServerSession.instance.requireClient.findComics({
-        'sessionId': _sessionId,
+        'sessionId': _chat.sessionId,
         'today': DateTime.now().toIso8601String().substring(0, 10),
         'blocked': globalSetting.maskedKeywords,
-        'shown': aiFindShown(_turns, turn),
-        'messages': aiFindMessages(_turns, turn),
+        'shown': _chat.shown(turn),
+        'summary': _chat.summary,
+        'messages': _chat.messages(turn),
       });
       // 等待期间可能已经停止或离开。
       if (_current != turn) {
@@ -105,8 +140,9 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
       }
       _subscription = events.listen(
         (event) {
-          setState(() => turn.apply(event));
+          setState(() => _chat.apply(turn, event));
           if (turn.isRunning) _scrollToEnd();
+          if (turn.reply != null) unawaited(_save());
         },
         onError: (Object error) => _finish(turn, '$error'),
         onDone: () => _finish(turn, t.aiFind.disconnected),
@@ -176,17 +212,19 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
 
   void _startOver() {
     _stop();
-    setState(() {
-      _turns.clear();
-      _sessionId = const Uuid().v4();
-    });
+    setState(() => _chat = AiFindChat());
+    _canSave = true;
+    unawaited(_save());
   }
 
   void _scrollToEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) {
-        _scroll.jumpTo(_scroll.position.maxScrollExtent);
-      }
+      if (!_scroll.hasClients) return;
+      final end = _scroll.position.maxScrollExtent;
+      if (_scroll.offset == end) return;
+      _scroll.jumpTo(end);
+      // 没显示过的内容高度是估计的，滚过去才知道真正的末尾。
+      _scrollToEnd();
     });
   }
 
@@ -210,7 +248,9 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
       body: Column(
         children: [
           Expanded(
-            child: _turns.isEmpty
+            child: _isLoading
+                ? const Center(child: CalmLoading())
+                : _turns.isEmpty
                 ? _Welcome(
                     onExample: (text) => _input.text = text,
                     onByTaste: () => _ask(t.aiFind.byTaste),
@@ -482,6 +522,7 @@ class _TurnView extends StatelessWidget {
     'search_sources' => t.aiFind.stepSources(query: query),
     'search_by_tags' => t.aiFind.stepTags(query: query),
     'get_reading_taste' => t.aiFind.stepTaste,
+    'summarize' => t.aiFind.stepSummary,
     _ => query,
   };
 }

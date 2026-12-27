@@ -1478,6 +1478,7 @@
     "stepTags": "按标签找：$query",
     "more": "再来几部",
     "stepTaste": "看看你收藏和看过什么",
+    "stepSummary": "整理较早的对话",
     "byTaste": "按我的口味推荐",
     "taste": "我的口味",
     "tasteHint": "AI 找漫画时会默认遵守。你在对话里说过的长期喜好也会记在这里，每行一条",

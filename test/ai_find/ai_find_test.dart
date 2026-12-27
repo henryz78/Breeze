@@ -7,7 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/database/database.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/main.dart' show database;
 import 'package:zephyr/network/server/breeze_server_client.dart';
 import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/page/ai_find/ai_find.dart';
@@ -36,7 +38,34 @@ const _result = {
   },
 };
 
+/// 只有插件配置能读写的数据库。
+class _FakeDatabase implements Database {
+  final Map<String, String> values = {};
+
+  @override
+  Future<String> savePluginConfigValueJson(
+    String pluginName,
+    String key,
+    String valueJson,
+  ) async {
+    values['$pluginName/$key'] = valueJson;
+    return '{"ok":true}';
+  }
+
+  @override
+  Future<String> loadPluginConfigValueJson(
+    String pluginName,
+    String key,
+    String fallbackJson,
+  ) async => '{"ok":true,"value":${values['$pluginName/$key'] ?? fallbackJson}}';
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
+  setUp(() => database = _FakeDatabase());
+
   test('结果转成可以打开的漫画，并带进下一次提问', () {
     final first = AiFindTurn(text: '校园恋爱')
       ..apply({'type': 'step', 'tool': 'web_search', 'query': 'x'})
@@ -51,18 +80,46 @@ void main() {
       ..apply({'type': 'error', 'message': 'HTTP 401'});
     final image = Uint8List.fromList([0x89, 0x50]);
     final next = AiFindTurn(text: '更搞笑一点', image: image);
-    expect(aiFindShown([first, failed, next], next), [
+    final chat = AiFindChat(turns: [first, failed, next]);
+    expect(chat.shown(next), [
       {'source': 'plugin-a', 'id': '42'},
     ]);
-    expect(aiFindMessages([first, failed, next], next), [
+    expect(chat.messages(next), [
       {'role': 'user', 'text': '校园恋爱'},
-      {'role': 'assistant', 'text': '找到一部\n《堀與宮村》'},
+      {'role': 'assistant', 'text': '找到一部\n1. 《堀與宮村》轻松的校园恋爱（中文、純愛）'},
       {
         'role': 'user',
         'text': '更搞笑一点',
         'image': 'data:image/png;base64,${base64Encode(image)}',
       },
     ]);
+  });
+
+  test('压缩过的对话只发摘要，保存后可以接着聊', () async {
+    final turns = [
+      for (final text in ['一', '二', '三']) AiFindTurn(text: text)..apply(_result),
+    ];
+    final image = Uint8List.fromList([0x89, 0x50]);
+    final next = AiFindTurn(text: '', image: image);
+    final chat = AiFindChat(turns: [...turns, next])
+      ..apply(next, {'type': 'summary', 'text': '前情', 'messages': 4});
+    expect(chat.messages(next), hasLength(3));
+    expect(chat.messages(next).first['text'], '三');
+    expect(chat.shown(next), hasLength(3));
+
+    // 没有结果的不保存。
+    await chat.save();
+    expect((await AiFindChat.load()).turns, hasLength(3));
+    chat.apply(next, _result);
+    await chat.save();
+    final loaded = await AiFindChat.load();
+    expect(loaded.sessionId, chat.sessionId);
+    expect(loaded.summary, '前情');
+    expect(loaded.turns.last.text, '[${t.aiFind.image}]');
+    expect(loaded.turns.last.picks.single.comic, turns.last.picks.single.comic);
+    final more = AiFindTurn(text: '还有吗');
+    loaded.turns.add(more);
+    expect(loaded.messages(more), hasLength(5));
   });
 
   testWidgets('边查边显示进度，失败后可以重试，也可以中途停止', (tester) async {
@@ -102,6 +159,7 @@ void main() {
     await tester.pumpWidget(
       const ProviderScope(child: MaterialApp(home: AiFindPage())),
     );
+    await settle();
     expect(find.text(t.aiFind.noSources), findsOneWidget);
     expect(find.text(t.aiFind.installSources), findsOneWidget);
     await tester.enterText(find.byType(TextField), '讲排球的');
@@ -163,5 +221,17 @@ void main() {
     expect(find.text(t.aiFind.more), findsOneWidget);
     await tester.tap(find.byTooltip(t.aiFind.stop));
     await settle();
+
+    // 重新打开页面后接着聊，重新开始后不留下。
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const ProviderScope(child: MaterialApp(home: AiFindPage())),
+    );
+    await settle();
+    expect(find.text('中文 · 純愛'), findsOneWidget);
+    await tester.tap(find.byTooltip(t.aiFind.startOver));
+    await settle();
+    expect(find.text(t.aiFind.noSources), findsOneWidget);
+    expect((await AiFindChat.load()).turns, isEmpty);
   });
 }

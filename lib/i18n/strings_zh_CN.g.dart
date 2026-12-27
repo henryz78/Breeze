@@ -4604,6 +4604,9 @@ class Translations$aiFind$zh_CN {
 	/// zh-CN: '看看你收藏和看过什么'
 	String get stepTaste => '看看你收藏和看过什么';
 
+	/// zh-CN: '整理较早的对话'
+	String get stepSummary => '整理较早的对话';
+
 	/// zh-CN: '按我的口味推荐'
 	String get byTaste => '按我的口味推荐';
 
@@ -7167,6 +7170,7 @@ extension on Translations {
 			'aiFind.stepTags' => ({required Object query}) => '按标签找：${query}',
 			'aiFind.more' => '再来几部',
 			'aiFind.stepTaste' => '看看你收藏和看过什么',
+			'aiFind.stepSummary' => '整理较早的对话',
 			'aiFind.byTaste' => '按我的口味推荐',
 			'aiFind.taste' => '我的口味',
 			'aiFind.tasteHint' => 'AI 找漫画时会默认遵守。你在对话里说过的长期喜好也会记在这里，每行一条',

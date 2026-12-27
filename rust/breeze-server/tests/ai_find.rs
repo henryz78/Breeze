@@ -478,6 +478,43 @@ async fn hands_back_picks_with_unwanted_tags() {
 }
 
 #[tokio::test]
+async fn summarizes_long_conversations() {
+    let (state, requests) = state_with_replies(vec![
+        json!({ "content": "喜欢治愈系" }),
+        json!({ "content": "没有找到" }),
+    ])
+    .await;
+    let mut body = ask("还有吗");
+    let long = "长".repeat(20_001);
+    body["summary"] = json!("不看恐怖");
+    body["messages"] = json!([
+        { "role": "user", "text": long },
+        { "role": "assistant", "text": "第一次回答" },
+        { "role": "user", "text": "第二问" },
+        { "role": "assistant", "text": "第二次回答" },
+        { "role": "user", "text": "第三问" },
+        { "role": "assistant", "text": "第三次回答" },
+        { "role": "user", "text": "还有吗" },
+    ]);
+
+    let events = find(&state, body).await;
+    assert_eq!(events[0]["tool"], "summarize", "{events:?}");
+    let summary = json!({ "type": "summary", "text": "喜欢治愈系", "messages": 2 });
+    assert_eq!(events[1], summary);
+    assert_eq!(events[2]["result"]["reply"], "没有找到");
+    let requests = requests.lock().unwrap();
+    assert!(requests[0].2.get("tools").is_none());
+    let sent = requests[0].2["messages"].to_string();
+    assert!(sent.contains("不看恐怖") && sent.contains("第一次回答"));
+    assert!(!sent.contains("第二问"));
+    // 最近两轮保留原文，更早的只剩摘要。
+    let messages = requests[1].2["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 6);
+    assert!(messages[0].to_string().contains("喜欢治愈系"));
+    assert_eq!(messages[1]["content"], "第二问");
+}
+
+#[tokio::test]
 async fn sends_the_picture_and_wraps_up_in_time() {
     let search = json!({ "tool_calls": [call("a", "web_search", json!({ "query": "x" }))] });
     // 第一次查找：收尾时仍想搜索，最后一次机会才交结果；第二次查找：始终不交结果。

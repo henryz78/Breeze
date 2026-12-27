@@ -19,7 +19,7 @@ use crate::state::AppState;
 
 /// `POST /api/v1/ai/find`
 ///
-/// 查找要几十秒，用 SSE 边查边返回：若干条 `step`，最后一条 `result` 或 `error`。
+/// 查找要几十秒，用 SSE 边查边返回：若干条 `step`，对话太长时有一条 `summary`，最后一条 `result` 或 `error`。
 pub async fn find(
     State(state): State<AppState>,
     Json(request): Json<FindRequest>,
