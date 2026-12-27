@@ -197,7 +197,12 @@ async fn recommends_only_comics_found_in_the_sources() {
     assert_eq!(chats.len(), 4);
     let messages = chats[1]["messages"].as_array().unwrap();
     assert_eq!(messages[2]["reasoning_content"], "先查资料库");
-    assert!(messages[3]["content"].as_str().unwrap().contains("堀与宫村"));
+    assert!(
+        messages[3]["content"]
+            .as_str()
+            .unwrap()
+            .contains("堀与宫村")
+    );
     assert!(messages[4]["content"].as_str().unwrap().contains("429"));
 }
 
