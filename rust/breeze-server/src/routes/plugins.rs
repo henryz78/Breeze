@@ -305,7 +305,10 @@ fn source_failed(state: &AppState, uuid: &str, action: &str, error: ApiError) ->
     let plugin = plugins::get(&state.db, uuid).ok().flatten();
     let name = plugin.map_or_else(|| uuid.to_string(), |plugin| plugin.name);
     let message = error.message();
-    tracing::warn!("{name} {action}: {message}");
+    // 插件抛出的错误常是一段 JSON，日志里只留给人看的那句。
+    let detail = serde_json::from_str::<Value>(&message).ok();
+    let detail = detail.as_ref().and_then(|json| json["message"].as_str());
+    tracing::warn!("{name} {action}: {}", detail.unwrap_or(&message));
     ApiError::Reasoned {
         status: error.status(),
         reason: "source_failed",

@@ -14,6 +14,8 @@ use crate::db::plugins::now_millis;
 
 const MAX_ERRORS: usize = 50;
 const MAX_LENGTH: usize = 300;
+/// 每个 5xx 响应、插件自己打印的日志：真正的原因另有一条，这些只会占位置。
+const IGNORED_TARGETS: [&str; 2] = ["tower_http", "rquickjs_playground::web_runtime"];
 
 static ERRORS: Mutex<VecDeque<RecentError>> = Mutex::new(VecDeque::new());
 
@@ -32,8 +34,9 @@ pub struct RecentErrors;
 impl<S: Subscriber> Layer<S> for RecentErrors {
     fn on_event(&self, event: &Event<'_>, _context: Context<'_, S>) {
         let metadata = event.metadata();
-        // tower-http 会给每个 5xx 响应再记一条，没有原因，只会占位置。
-        if *metadata.level() > Level::WARN || metadata.target().starts_with("tower_http") {
+        let target = metadata.target();
+        let ignored = IGNORED_TARGETS.iter().any(|it| target.starts_with(it));
+        if *metadata.level() > Level::WARN || ignored {
             return;
         }
         let mut message = Message(String::new());
@@ -108,9 +111,11 @@ mod tests {
         tracing::subscriber::with_default(subscriber, || {
             tracing::warn!("收集测试 {}", 1);
             tracing::info!("收集测试 普通日志");
+            tracing::error!(target: "rquickjs_playground::web_runtime", "收集测试 插件日志");
         });
         let messages: Vec<String> = list().into_iter().map(|error| error.message).collect();
         assert!(messages.contains(&"收集测试 1".to_string()));
         assert!(!messages.contains(&"收集测试 普通日志".to_string()));
+        assert!(!messages.contains(&"收集测试 插件日志".to_string()));
     }
 }
