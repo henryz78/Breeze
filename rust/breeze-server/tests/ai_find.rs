@@ -41,7 +41,8 @@ async fn answer(State(mock): State<Mock>, request: Request) -> Response {
         "/v0/search/subjects" => {
             let subject = json!({
                 "name": "ホリミヤ",
-                "name_cn": "堀与宫村",
+                "name_cn": "堀与宫村同学",
+                "infobox": [{ "key": "别名", "value": [{ "v": "堀与宫村" }] }],
                 "rating": { "score": 7.5, "total": 900 },
             });
             Json(json!({ "total": 1, "data": [subject] })).into_response()
@@ -448,9 +449,10 @@ async fn reviews_a_comic_from_its_details_and_comments() {
     assert_eq!(review["comments"], 3);
     assert_eq!(review["score"], 7.5);
 
-    // 没有评论也能总结；书名不一样时不能用原作的评分。
+    // 没有评论也能总结，但没有优缺点；书名不一样时不能用原作的评分。
     let review = common::post(&router, REVIEW, body("fan")).await.json();
     assert_eq!(review["comments"], 0, "{review}");
+    assert_eq!(review["good"], json!([]));
     assert_eq!(review["score"], Value::Null);
 
     let response = common::post(&router, REVIEW, body("real")).await;
@@ -464,7 +466,7 @@ async fn reviews_a_comic_from_its_details_and_comments() {
         .map(|(_, _, body)| body["messages"][1]["content"].as_str().unwrap())
         .collect();
     let first: Value = serde_json::from_str(facts[0]).unwrap();
-    assert_eq!(first["comments"], json!(["很甜", "同意", "后期注水"]));
+    assert_eq!(first["comments"], json!(["后期注水", "很甜", "同意"]));
     assert_eq!(first["metadata"]["标签"], json!(["校园"]));
     assert_eq!(first["bangumi"]["votes"], 900);
     assert!(!facts[0].contains("某个用户"));
