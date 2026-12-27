@@ -2,6 +2,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:zephyr/config/client_mode/app_client_mode.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/provider/comic_follow_provider.dart';
@@ -95,6 +96,12 @@ class SettingsWidget extends StatelessWidget {
                 title: t.settings.globalTitle,
                 onTap: () => context.pushRoute(GlobalSettingRoute()),
               ),
+              if (AppClientModeStore.isServerMode)
+                settingActionTile(
+                  icon: Icons.dns_outlined,
+                  title: t.admin.title,
+                  onTap: () => context.pushRoute(const AdminRoute()),
+                ),
             ]);
           },
         ),

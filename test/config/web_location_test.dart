@@ -48,12 +48,14 @@ void main() {
     expect(pageOfWebLocation(Uri.parse(location))!.routeName, AboutRoute.name);
   });
 
-  test('统计页的地址可以直接打开', () {
-    expect(webLocationOf([_data(const StatsRoute())]), '/stats');
-    expect(
-      pageOfWebLocation(Uri.parse('/stats'))!.routeName,
-      StatsRoute.name,
-    );
+  test('统计页与管理页的地址可以直接打开', () {
+    for (final (location, page) in const [
+      ('/stats', StatsRoute()),
+      ('/admin', AdminRoute()),
+    ]) {
+      expect(webLocationOf([_data(page)]), location);
+      expect(pageOfWebLocation(Uri.parse(location))!.routeName, page.routeName);
+    }
   });
 
   test('首页与无效地址不指向任何页面', () {

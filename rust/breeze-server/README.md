@@ -28,6 +28,9 @@ cargo run -p breeze-server -- --host 0.0.0.0 --port 8080 --data-dir ./breeze_dat
 | — | `BREEZE_TAVILY_KEY` | 无 | 「AI 找漫画」联网搜索用的 Tavily 密钥 |
 | — | `BREEZE_AI_EXTRA_BODY` | 无 | 附加到模型请求里的参数（JSON 对象），不能覆盖 `model`、`messages`、`tools`；不是 JSON 对象时忽略 |
 
+下载位置、缓存上限与 AI 的这几项也能在管理页面修改，存在 `<data-dir>/settings.json`，优先于环境变量，立即生效
+（`src/services/settings.rs`）。
+
 启动时：
 
 1. 建目录 → 打开 `<data-dir>/breeze.sqlite3`（与 App 相同的 schema，旧版本自动升级）；
@@ -70,6 +73,15 @@ downloads/f_<hash(source)>/f_<hash(comicId)>/f_<hash(chapterId)>/f_<hash(assetKe
 
 **浏览器下载**：导出端点返回 `Content-Disposition: attachment; filename="<ASCII 兜底>";
 filename*=UTF-8''<百分号编码原名>`，保证中文标题能正确命名。
+
+### 管理
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/v1/admin` | 运行状态、设置、AI 用量、登录的设备、最近的错误；密钥只返回是否填写 |
+| PUT | `/api/v1/admin/settings` | `{环境变量名: 值}`，`null` 恢复部署时的值；值不对时 `400`（`reason: invalid_setting`） |
+| DELETE | `/api/v1/admin/sessions/{id}` | 让一台设备退出登录 |
+| POST | `/api/v1/admin/reset` | `{password}`，清空所有数据；保留密码、登录状态与上面的设置 |
 
 ### Web 端专用接口
 

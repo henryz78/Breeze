@@ -20,6 +20,7 @@ const Map<String, PageRouteInfo> _plainPages = <String, PageRouteInfo>{
   '/search-bookmarks': SearchBookmarkRoute(),
   '/stats': StatsRoute(),
   '/ai-find': AiFindRoute(),
+  '/admin': AdminRoute(),
   '/plugins': PluginStoreRoute(),
   '/about': AboutRoute(),
   '/changelog': ChangelogRoute(),

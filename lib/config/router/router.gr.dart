@@ -22,6 +22,7 @@ import 'package:zephyr/debug/coreml_upscale_debug_page.dart' as _i18;
 import 'package:zephyr/debug/qjs_runtime_debug_page.dart' as _i37;
 import 'package:zephyr/debug/show_color.dart' as _i43;
 import 'package:zephyr/page/about/view/about_page.dart' as _i1;
+import 'package:zephyr/page/admin/view/admin_page.dart' as _i65;
 import 'package:zephyr/page/ai_find/view/ai_find_page.dart' as _i64;
 import 'package:zephyr/page/app_bootstrap_page.dart' as _i3;
 import 'package:zephyr/page/bookshelf/view/bookshelf_page.dart' as _i5;
@@ -99,6 +100,22 @@ class AboutRoute extends _i49.PageRouteInfo<void> {
     name,
     builder: (data) {
       return const _i1.AboutPage();
+    },
+  );
+}
+
+/// generated route for
+/// [_i65.AdminPage]
+class AdminRoute extends _i49.PageRouteInfo<void> {
+  const AdminRoute({List<_i49.PageRouteInfo>? children})
+    : super(AdminRoute.name, initialChildren: children);
+
+  static const String name = 'AdminRoute';
+
+  static _i49.PageInfo page = _i49.PageInfo(
+    name,
+    builder: (data) {
+      return const _i65.AdminPage();
     },
   );
 }

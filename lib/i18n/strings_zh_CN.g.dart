@@ -70,6 +70,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final Translations$searchResult$zh_CN searchResult = Translations$searchResult$zh_CN.internal(_root);
 	late final Translations$searchBookmark$zh_CN searchBookmark = Translations$searchBookmark$zh_CN.internal(_root);
 	late final Translations$stats$zh_CN stats = Translations$stats$zh_CN.internal(_root);
+	late final Translations$admin$zh_CN admin = Translations$admin$zh_CN.internal(_root);
 	late final Translations$aiFind$zh_CN aiFind = Translations$aiFind$zh_CN.internal(_root);
 	late final Translations$comicList$zh_CN comicList = Translations$comicList$zh_CN.internal(_root);
 	late final Translations$comicEntry$zh_CN comicEntry = Translations$comicEntry$zh_CN.internal(_root);
@@ -4379,6 +4380,159 @@ class Translations$stats$zh_CN {
 	String hoursMinutes({required Object h, required Object m}) => '${h} 小时 ${m} 分钟';
 }
 
+// Path: admin
+class Translations$admin$zh_CN {
+	Translations$admin$zh_CN.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// zh-CN: '管理'
+	String get title => '管理';
+
+	/// zh-CN: '运行状态'
+	String get status => '运行状态';
+
+	/// zh-CN: '版本 $version'
+	String version({required Object version}) => '版本 ${version}';
+
+	/// zh-CN: '已运行 $time'
+	String uptime({required Object time}) => '已运行 ${time}';
+
+	/// zh-CN: '$d 天 $h 小时'
+	String daysHours({required Object d, required Object h}) => '${d} 天 ${h} 小时';
+
+	/// zh-CN: '内存'
+	String get memory => '内存';
+
+	/// zh-CN: '硬盘'
+	String get disk => '硬盘';
+
+	/// zh-CN: 'AI 用量'
+	String get aiUsage => 'AI 用量';
+
+	/// zh-CN: '最近 7 天没有用过 AI'
+	String get aiUsageNone => '最近 7 天没有用过 AI';
+
+	/// zh-CN: '$n 次'
+	String calls({required Object n}) => '${n} 次';
+
+	/// zh-CN: '$n token'
+	String tokens({required Object n}) => '${n} token';
+
+	/// zh-CN: '失败 $n 次'
+	String failures({required Object n}) => '失败 ${n} 次';
+
+	/// zh-CN: '服务器设置'
+	String get settings => '服务器设置';
+
+	/// zh-CN: '保存后立即生效，不用重启。没有改过的，用部署时填的值。'
+	String get settingsHint => '保存后立即生效，不用重启。没有改过的，用部署时填的值。';
+
+	/// zh-CN: 'AI 接口地址'
+	String get aiBaseUrl => 'AI 接口地址';
+
+	/// zh-CN: 'AI 模型'
+	String get aiModel => 'AI 模型';
+
+	/// zh-CN: 'AI 密钥'
+	String get aiKey => 'AI 密钥';
+
+	/// zh-CN: 'AI 附加参数（如关闭思考）'
+	String get aiExtraBody => 'AI 附加参数（如关闭思考）';
+
+	/// zh-CN: '联网搜索密钥（Tavily）'
+	String get tavilyKey => '联网搜索密钥（Tavily）';
+
+	/// zh-CN: '下载存到哪里'
+	String get downloadTarget => '下载存到哪里';
+
+	/// zh-CN: '自己的设备'
+	String get toDevice => '自己的设备';
+
+	/// zh-CN: '服务器'
+	String get toServer => '服务器';
+
+	/// zh-CN: '图片缓存上限（MB）'
+	String get cacheLimit => '图片缓存上限（MB）';
+
+	/// zh-CN: '不限'
+	String get unlimited => '不限';
+
+	/// zh-CN: '已填写'
+	String get filled => '已填写';
+
+	/// zh-CN: '未填写'
+	String get notFilled => '未填写';
+
+	/// zh-CN: '已修改'
+	String get edited => '已修改';
+
+	/// zh-CN: '输入新的密钥'
+	String get secretHint => '输入新的密钥';
+
+	/// zh-CN: '填过的密钥不会显示，只能换成新的，也不会进备份。'
+	String get secretNote => '填过的密钥不会显示，只能换成新的，也不会进备份。';
+
+	/// zh-CN: '恢复成部署时填的值'
+	String get restore => '恢复成部署时填的值';
+
+	/// zh-CN: '已保存'
+	String get saved => '已保存';
+
+	/// zh-CN: '内容不对，请检查后再保存'
+	String get invalid => '内容不对，请检查后再保存';
+
+	/// zh-CN: '登录的设备'
+	String get devices => '登录的设备';
+
+	/// zh-CN: '本机'
+	String get thisDevice => '本机';
+
+	/// zh-CN: '未知设备'
+	String get unknownDevice => '未知设备';
+
+	/// zh-CN: '最近使用 $time'
+	String lastSeen({required Object time}) => '最近使用 ${time}';
+
+	/// zh-CN: '退出'
+	String get signOut => '退出';
+
+	/// zh-CN: '退出后，那台设备需要重新输入密码才能使用。'
+	String get signOutConfirm => '退出后，那台设备需要重新输入密码才能使用。';
+
+	/// zh-CN: '数据'
+	String get data => '数据';
+
+	/// zh-CN: '导出全部数据，或从备份恢复'
+	String get backupSubtitle => '导出全部数据，或从备份恢复';
+
+	/// zh-CN: '清空所有数据'
+	String get reset => '清空所有数据';
+
+	/// zh-CN: '收藏、历史、漫画源、下载和应用设置都会删除'
+	String get resetSubtitle => '收藏、历史、漫画源、下载和应用设置都会删除';
+
+	/// zh-CN: '清空后无法恢复，建议先导出备份。登录密码和这里的服务器设置会保留。'
+	String get resetWarning => '清空后无法恢复，建议先导出备份。登录密码和这里的服务器设置会保留。';
+
+	/// zh-CN: '数据已清空'
+	String get resetDone => '数据已清空';
+
+	/// zh-CN: '最近的错误'
+	String get errors => '最近的错误';
+
+	/// zh-CN: '没有错误'
+	String get noErrors => '没有错误';
+
+	/// zh-CN: '只保留服务器这次启动以来最近的 50 条。'
+	String get errorsHint => '只保留服务器这次启动以来最近的 50 条。';
+
+	/// zh-CN: '$n 次'
+	String times({required Object n}) => '${n} 次';
+}
+
 // Path: aiFind
 class Translations$aiFind$zh_CN {
 	Translations$aiFind$zh_CN.internal(this._root);
@@ -6944,6 +7098,54 @@ extension on Translations {
 			'stats.lessThanMinute' => '不到 1 分钟',
 			'stats.minutes' => ({required Object m}) => '${m} 分钟',
 			'stats.hoursMinutes' => ({required Object h, required Object m}) => '${h} 小时 ${m} 分钟',
+			'admin.title' => '管理',
+			'admin.status' => '运行状态',
+			'admin.version' => ({required Object version}) => '版本 ${version}',
+			'admin.uptime' => ({required Object time}) => '已运行 ${time}',
+			'admin.daysHours' => ({required Object d, required Object h}) => '${d} 天 ${h} 小时',
+			'admin.memory' => '内存',
+			'admin.disk' => '硬盘',
+			'admin.aiUsage' => 'AI 用量',
+			'admin.aiUsageNone' => '最近 7 天没有用过 AI',
+			'admin.calls' => ({required Object n}) => '${n} 次',
+			'admin.tokens' => ({required Object n}) => '${n} token',
+			'admin.failures' => ({required Object n}) => '失败 ${n} 次',
+			'admin.settings' => '服务器设置',
+			'admin.settingsHint' => '保存后立即生效，不用重启。没有改过的，用部署时填的值。',
+			'admin.aiBaseUrl' => 'AI 接口地址',
+			'admin.aiModel' => 'AI 模型',
+			'admin.aiKey' => 'AI 密钥',
+			'admin.aiExtraBody' => 'AI 附加参数（如关闭思考）',
+			'admin.tavilyKey' => '联网搜索密钥（Tavily）',
+			'admin.downloadTarget' => '下载存到哪里',
+			'admin.toDevice' => '自己的设备',
+			'admin.toServer' => '服务器',
+			'admin.cacheLimit' => '图片缓存上限（MB）',
+			'admin.unlimited' => '不限',
+			'admin.filled' => '已填写',
+			'admin.notFilled' => '未填写',
+			'admin.edited' => '已修改',
+			'admin.secretHint' => '输入新的密钥',
+			'admin.secretNote' => '填过的密钥不会显示，只能换成新的，也不会进备份。',
+			'admin.restore' => '恢复成部署时填的值',
+			'admin.saved' => '已保存',
+			'admin.invalid' => '内容不对，请检查后再保存',
+			'admin.devices' => '登录的设备',
+			'admin.thisDevice' => '本机',
+			'admin.unknownDevice' => '未知设备',
+			'admin.lastSeen' => ({required Object time}) => '最近使用 ${time}',
+			'admin.signOut' => '退出',
+			'admin.signOutConfirm' => '退出后，那台设备需要重新输入密码才能使用。',
+			'admin.data' => '数据',
+			'admin.backupSubtitle' => '导出全部数据，或从备份恢复',
+			'admin.reset' => '清空所有数据',
+			'admin.resetSubtitle' => '收藏、历史、漫画源、下载和应用设置都会删除',
+			'admin.resetWarning' => '清空后无法恢复，建议先导出备份。登录密码和这里的服务器设置会保留。',
+			'admin.resetDone' => '数据已清空',
+			'admin.errors' => '最近的错误',
+			'admin.noErrors' => '没有错误',
+			'admin.errorsHint' => '只保留服务器这次启动以来最近的 50 条。',
+			'admin.times' => ({required Object n}) => '${n} 次',
 			'aiFind.title' => 'AI 找漫画',
 			'aiFind.welcome' => '说说你想看什么',
 			'aiFind.welcomeHint' => '也可以上传截图，问这是哪部漫画。只推荐你的漫画源里能看的',

@@ -1384,6 +1384,27 @@ class BreezeServerClient {
     return ServerStorageStats.fromJson(json);
   }
 
+  /// `GET /api/v1/admin`：管理页面的全部内容，由 `AdminOverview` 解析。
+  Future<Map<String, dynamic>> adminOverview() =>
+      _getJson('$breezeServerApiPrefix/admin');
+
+  /// `PUT /api/v1/admin/settings`：键是环境变量名，值为 `null` 时恢复部署时的值。
+  Future<void> updateAdminSettings(Map<String, String?> changes) async =>
+      _decodeJsonObject(
+        await _putJson('$breezeServerApiPrefix/admin/settings', changes),
+      );
+
+  /// `DELETE /api/v1/admin/sessions/{id}`：让一台设备退出登录。
+  Future<bool> deleteSession(String id) =>
+      _delete('$breezeServerApiPrefix/admin/sessions/${_seg(id)}');
+
+  /// `POST /api/v1/admin/reset`：清空所有数据。
+  Future<void> resetServerData(String password) => _postJson(
+    '$breezeServerApiPrefix/admin/reset',
+    <String, dynamic>{'password': password},
+    timeout: const Duration(minutes: 2),
+  );
+
   /// `POST /api/v1/storage/clear-cache`
   ///
   /// 只清服务端缓存 / 临时目录，下载资产与数据库不动。

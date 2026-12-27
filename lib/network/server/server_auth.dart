@@ -43,7 +43,7 @@ class ServerAuthStatus {
   /// 当前请求是否已登录。
   final bool authenticated;
 
-  /// 部署环境变量指定：下载直接存到用户的设备，不能在界面里修改。
+  /// 下载直接存到用户的设备；在部署时或管理页面里设置。
   final bool downloadToDevice;
 
   /// 服务器配置了 AI，可以使用「AI 找漫画」。

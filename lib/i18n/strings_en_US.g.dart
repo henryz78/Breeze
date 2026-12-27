@@ -65,6 +65,7 @@ class TranslationsEnUs extends Translations with BaseTranslations<AppLocale, Tra
 	@override late final _Translations$searchResult$en_US searchResult = _Translations$searchResult$en_US._(_root);
 	@override late final _Translations$searchBookmark$en_US searchBookmark = _Translations$searchBookmark$en_US._(_root);
 	@override late final _Translations$stats$en_US stats = _Translations$stats$en_US._(_root);
+	@override late final _Translations$admin$en_US admin = _Translations$admin$en_US._(_root);
 	@override late final _Translations$aiFind$en_US aiFind = _Translations$aiFind$en_US._(_root);
 	@override late final _Translations$comicList$en_US comicList = _Translations$comicList$en_US._(_root);
 	@override late final _Translations$comicEntry$en_US comicEntry = _Translations$comicEntry$en_US._(_root);
@@ -1661,6 +1662,63 @@ class _Translations$stats$en_US extends Translations$stats$zh_CN {
 	@override String get lessThanMinute => 'Under 1 min';
 	@override String minutes({required Object m}) => '${m} min';
 	@override String hoursMinutes({required Object h, required Object m}) => '${h} h ${m} min';
+}
+
+// Path: admin
+class _Translations$admin$en_US extends Translations$admin$zh_CN {
+	_Translations$admin$en_US._(TranslationsEnUs root) : this._root = root, super.internal(root);
+
+	final TranslationsEnUs _root; // ignore: unused_field
+
+	// Translations
+	@override String get title => 'Manage server';
+	@override String get status => 'Status';
+	@override String version({required Object version}) => 'Version ${version}';
+	@override String uptime({required Object time}) => 'Running for ${time}';
+	@override String daysHours({required Object d, required Object h}) => '${d} d ${h} h';
+	@override String get memory => 'Memory';
+	@override String get disk => 'Disk';
+	@override String get aiUsage => 'AI usage';
+	@override String get aiUsageNone => 'AI has not been used in the last 7 days';
+	@override String calls({required Object n}) => '${n} calls';
+	@override String tokens({required Object n}) => '${n} tokens';
+	@override String failures({required Object n}) => '${n} failed';
+	@override String get settings => 'Server settings';
+	@override String get settingsHint => 'Changes apply at once, no restart needed. Anything left alone uses the value set at deployment.';
+	@override String get aiBaseUrl => 'AI base URL';
+	@override String get aiModel => 'AI model';
+	@override String get aiKey => 'AI key';
+	@override String get aiExtraBody => 'Extra AI parameters (e.g. thinking off)';
+	@override String get tavilyKey => 'Web search key (Tavily)';
+	@override String get downloadTarget => 'Save downloads to';
+	@override String get toDevice => 'Your device';
+	@override String get toServer => 'The server';
+	@override String get cacheLimit => 'Image cache limit (MB)';
+	@override String get unlimited => 'No limit';
+	@override String get filled => 'Set';
+	@override String get notFilled => 'Not set';
+	@override String get edited => 'Edited';
+	@override String get secretHint => 'Enter a new key';
+	@override String get secretNote => 'A saved key is never shown or backed up. You can only replace it.';
+	@override String get restore => 'Use the value set at deployment';
+	@override String get saved => 'Saved';
+	@override String get invalid => 'This value is not valid';
+	@override String get devices => 'Signed-in devices';
+	@override String get thisDevice => 'This device';
+	@override String get unknownDevice => 'Unknown device';
+	@override String lastSeen({required Object time}) => 'Last used ${time}';
+	@override String get signOut => 'Sign out';
+	@override String get signOutConfirm => 'That device will need the password again.';
+	@override String get data => 'Data';
+	@override String get backupSubtitle => 'Export everything, or restore a backup';
+	@override String get reset => 'Erase all data';
+	@override String get resetSubtitle => 'Deletes favorites, history, sources, downloads and app settings';
+	@override String get resetWarning => 'This cannot be undone, so export a backup first. The password and the server settings on this page are kept.';
+	@override String get resetDone => 'All data erased';
+	@override String get errors => 'Recent errors';
+	@override String get noErrors => 'No errors';
+	@override String get errorsHint => 'The latest 50 since the server started.';
+	@override String times({required Object n}) => '${n} times';
 }
 
 // Path: aiFind
@@ -3531,6 +3589,54 @@ extension on TranslationsEnUs {
 			'stats.lessThanMinute' => 'Under 1 min',
 			'stats.minutes' => ({required Object m}) => '${m} min',
 			'stats.hoursMinutes' => ({required Object h, required Object m}) => '${h} h ${m} min',
+			'admin.title' => 'Manage server',
+			'admin.status' => 'Status',
+			'admin.version' => ({required Object version}) => 'Version ${version}',
+			'admin.uptime' => ({required Object time}) => 'Running for ${time}',
+			'admin.daysHours' => ({required Object d, required Object h}) => '${d} d ${h} h',
+			'admin.memory' => 'Memory',
+			'admin.disk' => 'Disk',
+			'admin.aiUsage' => 'AI usage',
+			'admin.aiUsageNone' => 'AI has not been used in the last 7 days',
+			'admin.calls' => ({required Object n}) => '${n} calls',
+			'admin.tokens' => ({required Object n}) => '${n} tokens',
+			'admin.failures' => ({required Object n}) => '${n} failed',
+			'admin.settings' => 'Server settings',
+			'admin.settingsHint' => 'Changes apply at once, no restart needed. Anything left alone uses the value set at deployment.',
+			'admin.aiBaseUrl' => 'AI base URL',
+			'admin.aiModel' => 'AI model',
+			'admin.aiKey' => 'AI key',
+			'admin.aiExtraBody' => 'Extra AI parameters (e.g. thinking off)',
+			'admin.tavilyKey' => 'Web search key (Tavily)',
+			'admin.downloadTarget' => 'Save downloads to',
+			'admin.toDevice' => 'Your device',
+			'admin.toServer' => 'The server',
+			'admin.cacheLimit' => 'Image cache limit (MB)',
+			'admin.unlimited' => 'No limit',
+			'admin.filled' => 'Set',
+			'admin.notFilled' => 'Not set',
+			'admin.edited' => 'Edited',
+			'admin.secretHint' => 'Enter a new key',
+			'admin.secretNote' => 'A saved key is never shown or backed up. You can only replace it.',
+			'admin.restore' => 'Use the value set at deployment',
+			'admin.saved' => 'Saved',
+			'admin.invalid' => 'This value is not valid',
+			'admin.devices' => 'Signed-in devices',
+			'admin.thisDevice' => 'This device',
+			'admin.unknownDevice' => 'Unknown device',
+			'admin.lastSeen' => ({required Object time}) => 'Last used ${time}',
+			'admin.signOut' => 'Sign out',
+			'admin.signOutConfirm' => 'That device will need the password again.',
+			'admin.data' => 'Data',
+			'admin.backupSubtitle' => 'Export everything, or restore a backup',
+			'admin.reset' => 'Erase all data',
+			'admin.resetSubtitle' => 'Deletes favorites, history, sources, downloads and app settings',
+			'admin.resetWarning' => 'This cannot be undone, so export a backup first. The password and the server settings on this page are kept.',
+			'admin.resetDone' => 'All data erased',
+			'admin.errors' => 'Recent errors',
+			'admin.noErrors' => 'No errors',
+			'admin.errorsHint' => 'The latest 50 since the server started.',
+			'admin.times' => ({required Object n}) => '${n} times',
 			'aiFind.title' => 'Find with AI',
 			'aiFind.welcome' => 'Describe what you want to read',
 			'aiFind.welcomeHint' => 'You can also upload a screenshot and ask what it is. Only comics available in your sources are suggested',

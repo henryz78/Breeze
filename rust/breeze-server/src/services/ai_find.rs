@@ -1,6 +1,6 @@
 //! 「AI 找漫画」：模型自己决定搜什么，只推荐在已启用的漫画源里真的搜到的漫画。
 //!
-//! 模型接口用 OpenAI Chat Completions 格式，多数服务商都兼容，换服务商只改环境变量。
+//! 模型接口用 OpenAI Chat Completions 格式，多数服务商都兼容，换服务商只改设置。
 
 use std::collections::HashSet;
 use std::sync::Arc;

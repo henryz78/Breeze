@@ -9,6 +9,7 @@
 单用户、密码登录的完整网页版已经可用：插件、搜索、阅读、收藏、历史、下载、追更、同步、备份导入导出。
 另有两个官方版没有的功能：「更多 → 统计」（`lib/page/stats`），显示阅读时长、最近 30 天，以及标签、作者、来源排行。
 「AI 找漫画」（`lib/page/ai_find`、`rust/breeze-server/src/services/ai_find.rs`）用一句话或一张图找漫画，也能按口味推荐（`ai_taste.rs`），入口在「发现」页和搜索页；漫画详情页的「值不值得看」由 `ai_review.rs` 总结。都要先[配置](self-hosting.md#ai-找漫画)。
+「更多 → 管理」（`lib/page/admin`、`rust/breeze-server/src/routes/admin.rs`）查看运行状态、AI 用量、登录的设备和最近的错误，也能修改部分环境变量、清空数据。
 界面与业务代码和 App 是同一份。浏览器做不到的功能列在 `self-hosting.md` 的「与 App 的差别」。
 
 ## 插件测试结果
