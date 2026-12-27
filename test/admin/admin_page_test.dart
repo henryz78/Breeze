@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/network/server/breeze_server_client.dart';
 import 'package:zephyr/network/server/server_session.dart';
@@ -54,6 +55,14 @@ void main() {
 
   testWidgets('改设置、恢复、退出其他设备与清空数据', (tester) async {
     await LocaleSettings.setLocale(AppLocale.zhCn);
+    // 真实的版本号要读文件，假时钟下等不到。
+    PackageInfo.setMockInitialValues(
+      appName: 'Breeze',
+      packageName: 'breeze',
+      version: '1.2.3',
+      buildNumber: '1',
+      buildSignature: '',
+    );
     tester.view
       ..physicalSize = const Size(1000, 4000)
       ..devicePixelRatio = 1;
@@ -149,6 +158,7 @@ void main() {
       find.text(t.admin.uptime(time: t.admin.daysHours(d: 1, h: 1))),
       findsOneWidget,
     );
+    expect(find.text(t.admin.version(version: '1.2.3')), findsOneWidget);
     expect(find.text(t.admin.disk), findsNothing);
     expect(find.text(t.admin.filled), findsOneWidget);
     expect(find.text(t.admin.edited), findsNothing);
