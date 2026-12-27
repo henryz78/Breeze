@@ -74,6 +74,7 @@ pub async fn run(state: &AppState, ai: &AiConfig, request: &ReviewRequest) -> Re
     if let Some(subject) = &subject {
         facts["bangumi"] = describe_subject(subject);
         facts["bangumi"]["votes"] = subject["rating"]["total"].clone();
+        facts["bangumi"]["summary"] = json!(clip(text_of(subject.get("summary")), 800));
     }
     facts["comments"] = json!(comments);
     let messages = [
