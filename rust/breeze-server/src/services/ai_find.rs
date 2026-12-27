@@ -63,6 +63,8 @@ const UNDERAGE: [&str; 8] = [
     "lolicon",
     "shotacon",
 ];
+/// 角色未满 18 岁时，只留下标明是全年龄的。
+const ALL_AGES: [&str; 3] = ["非h", "non-h", "全年龄"];
 /// 一次查找最多联网搜索几次：免费额度有限，搜多了也慢。
 const MAX_WEB_SEARCHES: usize = 4;
 const CHAT_TIMEOUT: Duration = Duration::from_secs(120);
@@ -81,6 +83,7 @@ const PROMPT: &str = "\
 3. search_sources：用书名在用户的漫画源里核对，一次传多个书名。只有这里搜到的才能推荐。简繁体会自动转换，不用重复搜；搜不到时换原名或别名再试一次。
 4. search_by_tags：找某个角色或作品的同人本、找成人漫画时用它，跳过前面三步。它会打开每一部的详情核对真实标签，只有这里搜到的也能推荐。
    - names 填角色或作品的中文名、日文名和英文名；只按标签找时不填。
+   - minor：names 里有原作设定未满 18 岁的角色时填 true，如 初音未来（16 岁）；成年或没有设定年龄时填 false。填 true 只会找到全年龄的作品，在 reply 里说明一句。
    - tags 填必须有的标签，exclude 填不要的标签。漫画源的叫法不统一，同一个标签的中文、英文和常见写法用 / 隔开写在一项里，如 中文/汉语/chinese、AI绘图/AI生成/ai generated、NTR/netorare、纯爱/vanilla。
    - R18、本子、同人本不是标签，不要写进 tags。
    - 用户没提语言时，在 tags 里加上中文；没提 AI 生成时，在 exclude 里加上它。这样找到的不到 3 部，再去掉这些你自己加的条件找一次；用户说的条件不能去掉。
@@ -191,6 +194,7 @@ struct TagQuery {
     excluded: Vec<String>,
     /// 用户设置的屏蔽词；只用来核对，不写进搜索词。
     blocked: Vec<String>,
+    all_ages: bool,
     page: u64,
 }
 
@@ -649,14 +653,20 @@ impl TagQuery {
                 .filter(|names| !names.is_empty())
                 .collect()
         };
+        let all_ages = args.get("minor") == Some(&Value::Bool(true));
+        let mut required: Vec<Vec<String>> = groups("tags")
+            .into_iter()
+            .filter(|names| !names.iter().any(|name| NOT_TAGS.contains(&name.as_str())))
+            .collect();
+        if all_ages {
+            required.push(ALL_AGES.map(str::to_string).to_vec());
+        }
         Self {
             names: groups("names").concat().into_iter().take(4).collect(),
-            required: groups("tags")
-                .into_iter()
-                .filter(|names| !names.iter().any(|name| NOT_TAGS.contains(&name.as_str())))
-                .collect(),
+            required,
             excluded: groups("exclude").concat(),
             blocked,
+            all_ages,
             page: page_of(args),
         }
     }
@@ -806,12 +816,15 @@ impl TagQuery {
             return None;
         }
         let has = |text: &str, names: &[String]| names.iter().any(|name| mentions(text, name));
-        let missing = self
+        let missing: Vec<String> = self
             .required
             .iter()
             .filter(|names| !has(&text, names))
             .map(|names| names[0].clone())
             .collect();
+        if self.all_ages && missing.iter().any(|name| name == ALL_AGES[0]) {
+            return None;
+        }
         // 用户要的标签排在前面，显示不下时也看得到。
         tags.sort_by_cached_key(|tag| {
             let tag = simplify(tag);
@@ -957,9 +970,10 @@ fn tools(has_web_search: bool, closing: usize) -> Value {
     tools.push(tool(
         "search_by_tags",
         "按角色、作品和标签在用户的漫画源里找，返回核对过的真实标签和可用于 show_results 的编号。",
-        &[],
+        &["minor"],
         json!({
             "names": texts,
+            "minor": { "type": "boolean", "description": "names 里有没有原作设定未满 18 岁的角色" },
             "tags": texts,
             "exclude": texts,
             "page": { "type": "integer", "description": "第几页，默认 1" },
@@ -1282,6 +1296,18 @@ mod tests {
         assert!(check("流螢", json!(["純愛", "觸手系"])).is_none());
         assert!(check("別的角色", json!(["純愛"])).is_none());
         assert!(check("合集", json!(["純愛", "流螢"])).is_some());
+    }
+
+    #[test]
+    fn underage_characters_only_get_all_ages_comics() {
+        let args = json!({ "names": ["初音未来"], "tags": ["中文"], "minor": true });
+        let query = TagQuery::new(&args, Vec::new());
+        let check = |tags: Value| {
+            let info = json!({ "metadata": [{ "type": "tags", "value": tags }] });
+            query.check(&json!({ "title": "初音未來" }), &info)
+        };
+        assert!(check(json!(["中文"])).is_none());
+        assert_eq!(check(json!(["非H"])).unwrap().missing, ["中文"]);
     }
 
     #[test]

@@ -22,7 +22,7 @@ const PROMPT: &str = "\
 你帮用户判断一部漫画值不值得看。下面是这部漫画的全部信息，读完后调用 show_review。
 
 写什么：
-- verdict：结论，不超过 60 个字。用「值得看」「看情况」「不太值得看」「看不出来」之一开头，接着说适合谁、谁可能不喜欢。要有明确的倾向；大多数读者不满意时不要说值得看。
+- verdict：结论，不超过 60 个字。用「值得看」「看情况」「不太值得看」「看不出来」之一开头，接着说适合谁、谁可能不喜欢。要有明确的倾向。score 是大量读者打的分，比零散的评论更说明质量：7.5 分以上写「值得看」，6 分以下写「不太值得看」；没有 score 时看评论里多数人怎么说。更新慢、休刊、翻译差不影响结论，只写进 bad 或 notes。
 - about：讲什么，一两句话。没有简介时按标签和书名说是什么类型，不编剧情。
 - good、bad：读者说的优点和缺点，各最多 3 条，每条不超过 30 个字。多人提到的写在前面；只有一个人这么说时写明「有读者说」。没有就传空数组，不要凑数，也不要拿标签、页数、简介当优缺点。
 - notes：看之前要知道的事，最多 3 条，每条不超过 30 个字，如没有完结、很久没更新、翻译质量差、AI 生成，或者 NTR、猎奇、凌辱这类容易让人不舒服的内容。前面写过的不要重复，没有就传空数组。
@@ -221,11 +221,14 @@ async fn find_subject(ai: &AiConfig, title: &str) -> Option<Value> {
     }
     let is_same = |subject: &Value| {
         let subject = describe_subject(subject);
-        let names = [&subject["title"], &subject["original"]];
-        names
-            .into_iter()
-            .chain(array_of(subject.get("aliases")))
-            .any(|name| title_key(text_of(Some(name))) == wanted)
+        let chinese = text_of(subject.get("title"));
+        let original = text_of(subject.get("original"));
+        let mut names = strings_of(subject.get("aliases"));
+        names.push(chinese.to_string());
+        names.push(original.to_string());
+        // 有的漫画源把两个名字写在一起，如「ONE PIECE航海王」。
+        names.push(format!("{original}{chinese}"));
+        names.iter().any(|name| title_key(name) == wanted)
     };
     let url = format!("{}/v0/search/subjects?limit=5", ai.bangumi_url);
     // 港台译名常常只有简体的别名，换成简体再找一次。
