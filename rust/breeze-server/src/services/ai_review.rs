@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use anyhow::{Context, Result, bail};
+use breeze_core::qjs::opencc_convert;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::time::timeout;
@@ -93,16 +94,25 @@ pub async fn run(state: &AppState, ai: &AiConfig, request: &ReviewRequest) -> Re
     if verdict.is_empty() {
         bail!("AI 没有给出结果，请重试");
     }
-    let points =
-        |key: &str| -> Vec<String> { strings_of(args.get(key)).into_iter().take(3).collect() };
+    // 原文是繁体时，模型常常跟着夹进繁体字。
+    let localize = |text: String| {
+        if request.language != "zh-CN" {
+            return text;
+        }
+        opencc_convert(text.clone(), "tw2sp.json".to_string()).unwrap_or(text)
+    };
+    let points = |key: &str| -> Vec<String> {
+        let points = strings_of(args.get(key)).into_iter().take(3);
+        points.map(localize).collect()
+    };
     let score = subject
         .as_ref()
         .and_then(|subject| subject.pointer("/rating/score"))
         .and_then(Value::as_f64)
         .filter(|score| *score > 0.0);
     Ok(json!({
-        "verdict": verdict,
-        "about": text_of(args.get("about")).trim(),
+        "verdict": localize(verdict.to_string()),
+        "about": localize(text_of(args.get("about")).trim().to_string()),
         // 优缺点只能来自读者；没有评论时模型会拿简介来凑。
         "good": if comments.is_empty() { Vec::new() } else { points("good") },
         "bad": if comments.is_empty() { Vec::new() } else { points("bad") },

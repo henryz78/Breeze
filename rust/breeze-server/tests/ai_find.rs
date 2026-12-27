@@ -419,7 +419,7 @@ module.exports = {
 async fn reviews_a_comic_from_its_details_and_comments() {
     let review = json!({
         "verdict": " 值得看 ",
-        "about": "校园恋爱",
+        "about": "校園戀愛",
         "good": ["甜", "2", "3", "4"],
         "bad": ["后期注水"],
         "notes": [],
@@ -445,6 +445,7 @@ async fn reviews_a_comic_from_its_details_and_comments() {
     assert_eq!(response.status, StatusCode::OK, "{}", response.text());
     let review = response.json();
     assert_eq!(review["verdict"], "值得看");
+    assert_eq!(review["about"], "校园恋爱");
     assert_eq!(review["good"], json!(["甜", "2", "3"]));
     assert_eq!(review["comments"], 3);
     assert_eq!(review["score"], 7.5);
