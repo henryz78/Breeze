@@ -132,6 +132,11 @@ module.exports = {
       paging: { page: args.page, hasReachedMax: true },
     },
   }),
+  getComicDetail: async () => ({
+    data: { normal: { comicInfo: {
+      metadata: [{ type: 'tags', name: '标签', value: ['校园'] }],
+    } } },
+  }),
 };
 "#;
 
@@ -187,6 +192,7 @@ async fn recommends_only_comics_found_in_the_sources() {
     assert_eq!(picks[0]["source"], "ai-source");
     assert_eq!(picks[0]["item"]["id"], "real");
     assert_eq!(picks[0]["reason"], "轻松的校园恋爱");
+    assert_eq!(picks[0]["tags"], json!(["校园"]));
 
     let requests = requests.lock().unwrap();
     for (path, key, _) in requests.iter() {
@@ -247,7 +253,7 @@ module.exports = {
 
 #[tokio::test]
 async fn finds_by_the_real_tags_and_skips_shown_comics() {
-    let search = json!({ "names": ["流萤"], "tags": ["中文/chinese"], "exclude": ["NTR"] });
+    let search = json!({ "names": ["流萤"], "tags": ["R18", "中文/chinese"], "exclude": ["NTR"] });
     let results = json!({ "reply": "好", "picks": [{ "ref": "r1", "reason": "符合" }] });
     let (state, requests) = state_with_replies(vec![
         json!({ "tool_calls": [call("a", "search_by_tags", search)] }),
@@ -259,7 +265,7 @@ async fn finds_by_the_real_tags_and_skips_shown_comics() {
     body["shown"] = json!([{ "source": "tag-source", "id": "1" }]);
 
     let events = find(&state, body).await;
-    assert_eq!(events[0]["query"], "流萤、中文、-NTR");
+    assert_eq!(events[0]["query"], "流萤、R18、中文、-NTR");
     let pick = &events[1]["result"]["picks"][0];
     assert_eq!(pick["item"]["id"], 4, "{}", events[1]);
     assert_eq!(pick["tags"], json!(["中文", "全彩"]));
