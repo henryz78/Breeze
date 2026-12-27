@@ -125,31 +125,35 @@ StatsDay _dayOf(
   );
 }
 
-// 各插件对同一类信息的叫法不同；E-Hentai 的标签按分组记成 `tag:分组名`。
-bool _isTag(String type) => const {
+// 各插件的类型名不统一：E-Hentai 按分组记成 `tag:分组名`；有的插件把状态、语言
+// 也记成 tags，真正的标签却记在 categories，所以还要看显示名称。
+const _tagTypes = {
   'tag',
   'tags',
   'tag:female',
   'tag:male',
   'tag:mixed',
   'tag:other',
-}.contains(type);
+};
+const _tagLabels = {'标签', '標籤'};
+const _notTagLabels = {'状态', '狀態', '信息', '语言', '語言'};
+const _authorTypes = {'author', 'authors', 'artist', 'artists', 'tag:artist'};
 
-bool _isAuthor(String type) => const {
-  'author',
-  'authors',
-  'artist',
-  'artists',
-  'tag:artist',
-}.contains(type);
+bool _isTag(ComicInfoMetadata entry) {
+  final label = entry.name.trim();
+  if (_tagLabels.contains(label)) return true;
+  return _tagTypes.contains(entry.type) && !_notTagLabels.contains(label);
+}
+
+bool _isAuthor(ComicInfoMetadata entry) => _authorTypes.contains(entry.type);
 
 /// 一部漫画里某一类的名称，去重。
 Set<String> _namesOf(
   List<ComicInfoMetadata> metadata,
-  bool Function(String type) matches,
+  bool Function(ComicInfoMetadata entry) matches,
 ) => {
   for (final entry in metadata)
-    if (matches(entry.type.trim().toLowerCase()))
+    if (matches(entry))
       for (final item in entry.value)
         if (item.name.trim().isNotEmpty) item.name.trim(),
 };

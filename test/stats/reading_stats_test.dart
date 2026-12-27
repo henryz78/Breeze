@@ -69,6 +69,24 @@ void main() {
     expect(_sample.sources, [(name: 'jm', count: 2), (name: 'eh', count: 1)]);
   });
 
+  test('类型名用错的插件以显示名称为准', () {
+    ComicInfoMetadata entry(String type, String name, String value) =>
+        ComicInfoMetadata(
+          type: type,
+          name: name,
+          value: [ComicInfoActionItem(name: value)],
+        );
+    final history = createTestHistory('a')
+      ..metadata = [
+        entry('categories', '标签', '冒险'),
+        entry('categories', '分类', '少年'),
+        entry('tags', '状态', '连载中'),
+        entry('tags', '標籤', '奇幻'),
+      ];
+    final stats = _compute(histories: [history]);
+    expect(stats.tags.map((e) => e.name), ['冒险', '奇幻']);
+  });
+
   test('排行最多 10 项', () {
     final stats = _compute(
       histories: [
