@@ -159,7 +159,7 @@ jobs:
         run: script/web/smoke_test.sh breeze-web:test
 
       - name: 登录 ghcr.io
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -167,12 +167,12 @@ jobs:
           password: ${{ github.token }}
 
       - name: 镜像名（ghcr.io 要求小写）
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/breeze-web" >> "$GITHUB_ENV"
 
       # 只上传、不打标签；等所有测试通过后由 publish 统一打标签。
       - name: 上传
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         id: push
         uses: docker/build-push-action@v7
         with:
@@ -184,14 +184,14 @@ jobs:
           cache-from: type=gha,scope=image-${{ matrix.arch }}
 
       - name: 记录摘要
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           mkdir -p "$RUNNER_TEMP/digests"
           touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
 
-      - if: github.event_name == 'push'
+      - if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: digest-${{ matrix.arch }}
@@ -201,7 +201,7 @@ jobs:
 
   publish:
     name: 发布镜像
-    if: github.event_name == 'push'
+    if: github.event_name != 'pull_request'
     needs: [server-test, app-test, image]
     runs-on: ubuntu-latest
     permissions:
