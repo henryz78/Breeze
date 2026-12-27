@@ -14,6 +14,7 @@ import 'package:zephyr/provider/plugin_registry_provider.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
+import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 const int _maxImageBytes = 10 * 1024 * 1024;
@@ -366,35 +367,40 @@ class _PickView extends ConsumerWidget {
     final c = context.calm;
     final m = context.calmMetrics;
     final registry = ref.watch(pluginRegistryProvider);
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ComicSimplifyEntry(
-            info: pick.comic,
-            type: ComicEntryType.normal,
-            detailed: true,
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 8, 6, 0),
-            child: Text(
-              pick.reason,
-              style: TextStyle(
-                fontSize: m.bodyCompact,
-                color: c.text,
-                height: 1.5,
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        // 卡片有最大宽度并且居中，不限制的话会和文字对不齐。
+        constraints: const BoxConstraints(maxWidth: kDetailRowMaxWidth),
+        padding: const EdgeInsets.only(top: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ComicSimplifyEntry(
+              info: pick.comic,
+              type: ComicEntryType.normal,
+              detailed: true,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 8, 6, 0),
+              child: Text(
+                pick.reason,
+                style: TextStyle(
+                  fontSize: m.bodyCompact,
+                  color: c.text,
+                  height: 1.5,
+                ),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 2, 6, 0),
-            child: Text(
-              t.aiFind.source(name: registry.pluginName(pick.comic.from)),
-              style: TextStyle(fontSize: m.caption, color: c.text2),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 2, 6, 0),
+              child: Text(
+                t.aiFind.source(name: registry.pluginName(pick.comic.from)),
+                style: TextStyle(fontSize: m.caption, color: c.text2),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

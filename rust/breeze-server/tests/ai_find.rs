@@ -113,9 +113,10 @@ async fn find(state: &breeze_server::state::AppState, body: Value) -> Vec<Value>
 const SOURCE_SCRIPT: &str = r#"
 module.exports = {
   getInfo: async () => ({ name: 'Source', uuid: 'ai-source', version: '1.0.0' }),
+  // 只认繁体书名。
   searchComic: async (args) => ({
     data: {
-      items: [
+      items: args.keyword !== '堀與宮村' ? [] : [
         { id: 'broken', title: '堀與宮村' },
         { id: 'fan', title: '堀與宮村 同人', cover: {}, metadata: [] },
         { id: 'other', title: '別的漫畫', cover: {}, metadata: [] },
@@ -135,7 +136,7 @@ async fn recommends_only_comics_found_in_the_sources() {
             "content": null,
             "reasoning_content": "先查资料库",
             "tool_calls": [
-                call("a", "search_database", json!({ "tags": ["校园", "恋爱"] })),
+                call("a", "search_database", json!({ "tags": ["校园", "恋爱"], "sort": "rank" })),
                 call("b", "web_search", json!({ "query": "校园恋爱漫画" })),
             ],
         }),
@@ -189,6 +190,11 @@ async fn recommends_only_comics_found_in_the_sources() {
         };
         assert_eq!(key, expected, "{path}");
     }
+    let database = requests
+        .iter()
+        .find(|(path, ..)| path == "/v0/search/subjects")
+        .unwrap();
+    assert_eq!(database.2["filter"]["rank"], json!([">0"]));
     let chats: Vec<&Value> = requests
         .iter()
         .filter(|(path, ..)| path == "/v1/chat/completions")
@@ -208,7 +214,7 @@ async fn recommends_only_comics_found_in_the_sources() {
 
 #[tokio::test]
 async fn sends_the_picture_and_stops_after_the_last_round() {
-    let search = json!({ "tool_calls": [call("a", "search_database", json!({ "keyword": "x" }))] });
+    let search = json!({ "tool_calls": [call("a", "web_search", json!({ "query": "x" }))] });
     let (state, requests) = state_with_replies(vec![search; 20]).await;
     let mut body = ask("");
     body["messages"][0]["image"] = json!("data:image/png;base64,AAAA");
@@ -222,6 +228,9 @@ async fn sends_the_picture_and_stops_after_the_last_round() {
         .map(|(_, _, body)| body)
         .collect();
     assert_eq!(chats.len(), 8);
+    // 联网搜索另有上限。
+    let web_searches = requests.iter().filter(|(path, ..)| path == "/search");
+    assert_eq!(web_searches.count(), 4);
     assert_eq!(chats[0]["tools"].as_array().unwrap().len(), 4);
     assert_eq!(chats[7]["tools"].as_array().unwrap().len(), 1);
     let content = &chats[0]["messages"][1]["content"];
