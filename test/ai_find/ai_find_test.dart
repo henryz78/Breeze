@@ -150,6 +150,7 @@ void main() {
     expect(find.text('中文 · 純愛'), findsOneWidget);
     expect(find.text(t.aiFind.remembered(note: '不看 NTR')), findsOneWidget);
     await tester.ensureVisible(find.text(t.aiFind.more));
+    await settle();
     await tester.tap(find.text(t.aiFind.more));
     await settle();
     expect(bodies.last['shown'], [
