@@ -125,11 +125,13 @@ StatsDay _dayOf(
   );
 }
 
-// 各插件的类型名不统一：E-Hentai 按分组记成 `tag:分组名`；有的插件把状态、语言
-// 也记成 tags，真正的标签却记在 categories，所以还要看显示名称。
+// 各插件的类型名不统一：E-Hentai 按分组记成 `tag:分组名`，再漫画的题材记成
+// `types`；有的插件把状态、语言也记成 tags，真正的标签却记在 categories，
+// 所以还要看显示名称。
 const _tagTypes = {
   'tag',
   'tags',
+  'types',
   'tag:female',
   'tag:male',
   'tag:mixed',

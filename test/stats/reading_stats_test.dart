@@ -80,11 +80,12 @@ void main() {
       ..metadata = [
         entry('categories', '标签', '冒险'),
         entry('categories', '分类', '少年'),
+        entry('types', '分类', '治愈'),
         entry('tags', '状态', '连载中'),
         entry('tags', '標籤', '奇幻'),
       ];
     final stats = _compute(histories: [history]);
-    expect(stats.tags.map((e) => e.name), ['冒险', '奇幻']);
+    expect(stats.tags.map((e) => e.name), unorderedEquals(['冒险', '治愈', '奇幻']));
   });
 
   test('排行最多 10 项', () {
