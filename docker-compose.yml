@@ -17,11 +17,14 @@ services:
     #   BREEZE_DOWNLOAD_TARGET: "device"
     #   # 图片缓存最多占多少 MB。
     #   BREEZE_CACHE_LIMIT_MB: "256"
-    #   # AI 找漫画，前三项都填才启用；最后一项用于联网搜索，可不填。
+    #   # AI 找漫画，前三项都填才启用；后面的可不填。
     #   BREEZE_AI_BASE_URL: "https://api.commandcode.ai/provider/v1"
     #   BREEZE_AI_KEY: "接口密钥"
     #   BREEZE_AI_MODEL: "模型名"
+    #   # 联网搜索。
     #   BREEZE_TAVILY_KEY: "Tavily 密钥"
+    #   # 附加到模型请求里的参数，这里是关闭 DeepSeek 的思考。
+    #   BREEZE_AI_EXTRA_BODY: '{"thinking":{"type":"disabled"}}'
     restart: unless-stopped
 
 volumes:

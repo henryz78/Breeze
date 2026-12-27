@@ -6,6 +6,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow};
+use serde_json::{Map, Value};
 
 /// 默认监听地址：允许局域网内的 C/S 客户端直接连。
 pub const DEFAULT_HOST: &str = "0.0.0.0";
@@ -52,6 +53,8 @@ pub struct AiConfig {
     pub base_url: String,
     pub api_key: String,
     pub model: String,
+    /// 附加到每个模型请求里的参数；关闭思考等写法各家不同，由部署的人填。
+    pub extra_body: Map<String, Value>,
     /// 联网搜索（Tavily）的密钥；为空时不联网，只查资料库和漫画源。
     pub tavily_key: Option<String>,
     /// 以下两个地址固定，只有测试会改。
@@ -281,10 +284,15 @@ fn ai_config(read: impl Fn(&str) -> Option<String>) -> Option<AiConfig> {
         );
         return None;
     };
+    let extra_body = value("BREEZE_AI_EXTRA_BODY").map(|raw| serde_json::from_str(&raw));
+    if let Some(Err(error)) = &extra_body {
+        tracing::warn!("BREEZE_AI_EXTRA_BODY is ignored, it must be a JSON object: {error}");
+    }
     Some(AiConfig {
         base_url: base_url.trim_end_matches('/').to_string(),
         api_key,
         model,
+        extra_body: extra_body.and_then(Result::ok).unwrap_or_default(),
         tavily_key: value("BREEZE_TAVILY_KEY"),
         tavily_url: "https://api.tavily.com".to_string(),
         bangumi_url: "https://api.bgm.tv".to_string(),
@@ -310,12 +318,14 @@ OPTIONS:
 环境变量 BREEZE_DOWNLOAD_TARGET=device 让下载直接存到用户的设备，不占服务端磁盘；默认 server。
 环境变量 BREEZE_CACHE_LIMIT_MB 限制图片缓存占用的磁盘（MB）。
 环境变量 BREEZE_AI_BASE_URL、BREEZE_AI_KEY、BREEZE_AI_MODEL 都设置后启用「AI 找漫画」；
-BREEZE_TAVILY_KEY 让它可以联网搜索，可不填。
+BREEZE_TAVILY_KEY 让它可以联网搜索，可不填；
+BREEZE_AI_EXTRA_BODY 是附加到模型请求里的参数（JSON 对象），例如用来关闭思考，可不填。
 ";
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn args(items: &[&str]) -> Vec<String> {
         items.iter().map(|item| item.to_string()).collect()
@@ -393,6 +403,21 @@ mod tests {
         .unwrap();
         assert_eq!(ai.base_url, "https://ai.test/v1");
         assert_eq!(ai.tavily_key, None);
+        assert!(ai.extra_body.is_empty());
+    }
+
+    #[test]
+    fn ai_extra_body_must_be_an_object() {
+        let extra = |raw: &str| {
+            let ai = ai_config(|name| match name {
+                "BREEZE_AI_EXTRA_BODY" => Some(raw.to_string()),
+                name => Some(name.to_string()),
+            });
+            Value::Object(ai.unwrap().extra_body)
+        };
+        assert_eq!(extra(r#"{"a":{"b":1}}"#), json!({ "a": { "b": 1 } }));
+        assert_eq!(extra("off"), json!({}));
+        assert_eq!(extra("[1]"), json!({}));
     }
 
     #[test]

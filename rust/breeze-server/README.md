@@ -26,6 +26,7 @@ cargo run -p breeze-server -- --host 0.0.0.0 --port 8080 --data-dir ./breeze_dat
 | — | `BREEZE_CACHE_LIMIT_MB` | 无 | 图片缓存上限（MB），与网页设置取较小的 |
 | — | `BREEZE_AI_BASE_URL`、`BREEZE_AI_KEY`、`BREEZE_AI_MODEL` | 无 | 三项都设置后启用「AI 找漫画」和「值不值得看」，接口需兼容 OpenAI Chat Completions |
 | — | `BREEZE_TAVILY_KEY` | 无 | 「AI 找漫画」联网搜索用的 Tavily 密钥 |
+| — | `BREEZE_AI_EXTRA_BODY` | 无 | 附加到模型请求里的参数（JSON 对象），不能覆盖 `model`、`messages`、`tools`；不是 JSON 对象时忽略 |
 
 启动时：
 

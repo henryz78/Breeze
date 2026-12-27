@@ -78,6 +78,7 @@ async fn state_with_replies(replies: Vec<Value>) -> (breeze_server::state::AppSt
             base_url: format!("{base}/v1"),
             api_key: "ai-key".to_string(),
             model: "test-model".to_string(),
+            extra_body: serde_json::from_value(json!({ "thinking": "off", "model": "x" })).unwrap(),
             tavily_key: Some("web-key".to_string()),
             tavily_url: base.clone(),
             bangumi_url: base,
@@ -215,6 +216,8 @@ async fn recommends_only_comics_found_in_the_sources() {
         .map(|(_, _, body)| body)
         .collect();
     assert_eq!(chats.len(), 4);
+    assert_eq!(chats[0]["thinking"], "off");
+    assert_eq!(chats[0]["model"], "test-model");
     let messages = chats[1]["messages"].as_array().unwrap();
     assert_eq!(messages[2]["reasoning_content"], "先查资料库");
     assert!(

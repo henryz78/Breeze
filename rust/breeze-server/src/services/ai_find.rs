@@ -922,10 +922,16 @@ pub(super) async fn chat(
         ("authorization", format!("Bearer {}", ai.api_key)),
         ("commandcode-session-id", session_id.to_string()),
     ];
-    let body = json!({ "model": ai.model, "messages": messages, "tools": tools });
+    let mut body = json!(ai.extra_body);
+    body["model"] = json!(ai.model);
+    body["messages"] = json!(messages);
+    body["tools"] = tools;
+    let started = Instant::now();
     let mut response = post_json(&url, &headers, &body, CHAT_TIMEOUT)
         .await
         .context("AI 服务出错")?;
+    let usage = response.get("usage").cloned().unwrap_or_default();
+    tracing::info!("ai: model took {:.1?}, usage {usage}", started.elapsed());
     match response.pointer_mut("/choices/0/message").map(Value::take) {
         Some(Value::Object(message)) => Ok(message),
         _ => bail!("AI 服务返回了无法识别的内容"),
