@@ -11,7 +11,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::error::{ApiError, ApiResult};
-use crate::services::auth::{LoginError, session_cookie, token_of};
+use crate::services::auth::{LoginError, Visitor, device_of, session_cookie, token_of};
 use crate::state::AppState;
 
 /// 不登录也能访问的接口。
@@ -61,13 +61,14 @@ fn is_cross_site(headers: &HeaderMap) -> bool {
 /// `GET /api/v1/auth/status`：登录页据此决定显示设置密码、登录还是直接进入。
 pub async fn status(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let authenticated = state.auth.is_authorized(&headers);
+    let settings = state.settings.current();
     let body = Json(json!({
         "required": state.auth.is_required(),
         "configured": state.auth.is_configured(),
         "managed": state.auth.is_managed(),
         "authenticated": authenticated,
-        "downloadToDevice": state.config.download_to_device,
-        "aiEnabled": state.config.ai.is_some(),
+        "downloadToDevice": settings.download_to_device,
+        "aiEnabled": settings.ai.is_some(),
     }));
     // 顺便续期浏览器里的 Cookie，常用的设备不会掉登录。
     match token_of(&headers) {
@@ -88,6 +89,7 @@ pub struct PasswordRequest {
 /// `POST /api/v1/auth/setup`：首次启动时设置密码。
 pub async fn setup(
     State(state): State<AppState>,
+    extensions: Extensions,
     headers: HeaderMap,
     Json(request): Json<PasswordRequest>,
 ) -> ApiResult<Response> {
@@ -97,10 +99,11 @@ pub async fn setup(
             "the password has already been set",
         ));
     }
-    let token =
-        state.auth.setup(request.password).await.map_err(|error| {
-            ApiError::bad_request_with("invalid_password", format!("{error:#}"))
-        })?;
+    let token = state
+        .auth
+        .setup(request.password, &visitor(&state, &extensions, &headers))
+        .await
+        .map_err(|error| ApiError::bad_request_with("invalid_password", format!("{error:#}")))?;
     Ok(session_response(&token, &headers))
 }
 
@@ -113,7 +116,7 @@ pub async fn login(
 ) -> ApiResult<Response> {
     let token = state
         .auth
-        .login(request.password, client_ip(&state, &extensions, &headers))
+        .login(request.password, &visitor(&state, &extensions, &headers))
         .await?;
     Ok(session_response(&token, &headers))
 }
@@ -156,7 +159,7 @@ pub async fn change_password(
         .change_password(
             request.current_password,
             request.new_password,
-            client_ip(&state, &extensions, &headers),
+            &visitor(&state, &extensions, &headers),
         )
         .await?;
     Ok(session_response(&token, &headers))
@@ -179,6 +182,13 @@ fn session_response(token: &str, headers: &HeaderMap) -> Response {
         Json(body),
     )
         .into_response()
+}
+
+pub(super) fn visitor(state: &AppState, extensions: &Extensions, headers: &HeaderMap) -> Visitor {
+    Visitor {
+        ip: client_ip(state, extensions, headers),
+        device: device_of(headers),
+    }
 }
 
 fn client_ip(state: &AppState, extensions: &Extensions, headers: &HeaderMap) -> Option<IpAddr> {

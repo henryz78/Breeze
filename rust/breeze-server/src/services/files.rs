@@ -16,7 +16,7 @@ use serde::Serialize;
 
 use crate::config::Config;
 
-const FILES_DIR_NAME: &str = "files";
+pub(super) const FILES_DIR_NAME: &str = "files";
 const WORKSPACE_DIR_NAME: &str = "files";
 
 #[derive(Debug, Serialize)]

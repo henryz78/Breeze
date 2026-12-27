@@ -6,6 +6,7 @@
 //!
 //! 其余路径交给 [`web`] 返回 Web 端静态文件。
 
+pub mod admin;
 pub mod ai;
 pub mod auth;
 pub mod backup;
@@ -81,6 +82,11 @@ pub fn router(state: AppState) -> Router {
         // AI 找漫画
         .route("/api/v1/ai/find", post(ai::find))
         .route("/api/v1/ai/review", post(ai::review))
+        // 管理页面
+        .route("/api/v1/admin", get(admin::overview))
+        .route("/api/v1/admin/settings", put(admin::put_settings))
+        .route("/api/v1/admin/sessions/{id}", delete(admin::sign_out))
+        .route("/api/v1/admin/reset", post(admin::reset))
         // 服务端存储统计与缓存清理
         .route("/api/v1/storage/stats", get(storage::stats))
         .route("/api/v1/storage/clear-cache", post(storage::clear_cache))

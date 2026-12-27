@@ -3,6 +3,7 @@
 //! Web 瘦客户端不需要自己跑 QJS：把插件脚本装到服务端，调用与图片都由这里
 //! 代理，返回值直接是 JSON / 图片字节。
 
+use anyhow::anyhow;
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::header;
@@ -153,7 +154,10 @@ pub async fn call(
         .plugins
         .call_raw(&uuid, &runtime_name, fn_path, &args_of(&request.args), "")
         .await
-        .map_err(|error| ApiError::Internal(anyhow::anyhow!(error.to_string())))?;
+        .map_err(|error| {
+            let error = ApiError::internal(anyhow!(error.to_string()));
+            source_failed(&state, &uuid, fn_path, error)
+        })?;
 
     // 二进制（Uint8Array）直接透传，JSON 则保持 application/json。
     if let Ok(value) = serde_json::from_slice::<Value>(&bytes) {
@@ -236,7 +240,11 @@ async fn proxy_image(state: AppState, uuid: String, params: ImageParams) -> ApiR
         use_plugin: params.use_plugin.unwrap_or(true),
         timeout_ms: params.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS),
     };
-    let bytes = state.images.read(&request).await?;
+    let bytes = state
+        .images
+        .read(&request)
+        .await
+        .map_err(|error| source_failed(&state, &request.source, "image", error.into()))?;
 
     let content_type = image::detect_content_type(&bytes);
     Ok((
@@ -287,6 +295,22 @@ pub async fn image_sizes(
         .collect();
     let sizes = state.images.stored_sizes(requests).await?;
     Ok(Json(json!({ "sizes": sizes })))
+}
+
+/// 记下是哪个漫画源、做什么时出错，管理页面的「最近的错误」靠它定位。
+fn source_failed(state: &AppState, uuid: &str, action: &str, error: ApiError) -> ApiError {
+    if matches!(error, ApiError::NotFound(_)) {
+        return error;
+    }
+    let plugin = plugins::get(&state.db, uuid).ok().flatten();
+    let name = plugin.map_or_else(|| uuid.to_string(), |plugin| plugin.name);
+    let message = error.message();
+    tracing::warn!("{name} {action}: {message}");
+    ApiError::Reasoned {
+        status: error.status(),
+        reason: "source_failed",
+        message,
+    }
 }
 
 impl From<ImageError> for ApiError {

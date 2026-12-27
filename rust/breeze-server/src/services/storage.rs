@@ -13,6 +13,7 @@ use std::time::SystemTime;
 use anyhow::{Context, Result};
 
 use crate::config::Config;
+use crate::services::files::FILES_DIR_NAME;
 use crate::services::sync_service::load_global_setting;
 use crate::state::AppState;
 
@@ -58,6 +59,17 @@ pub async fn clear_cache(config: Config) -> Result<CacheClearResult> {
         .context("缓存清理任务失败")?
 }
 
+/// 删掉数据库以外的所有文件：下载、缓存与导入的字体。
+pub async fn clear_files(config: Config) -> Result<()> {
+    tokio::task::spawn_blocking(move || {
+        clear_cache_blocking(&config)?;
+        clear_dir_entries(&config.downloads_root())?;
+        clear_dir_entries(&config.data_dir.join(FILES_DIR_NAME))
+    })
+    .await
+    .context("清空文件任务失败")?
+}
+
 /// 缓存超过上限（网页设置与部署配置取较小的）时，从最旧的文件开始删到上限的八成；
 /// 磁盘快满时不看上限与开关，直接腾出空间，否则收藏和进度会写不进数据库。
 pub async fn enforce_cache_limit(state: &AppState) -> Result<()> {
@@ -70,7 +82,7 @@ pub async fn enforce_cache_limit(state: &AppState) -> Result<()> {
             .as_u64()
             .unwrap_or(DEFAULT_CACHE_LIMIT)
     };
-    let limit = limit.min(state.config.cache_limit.unwrap_or(u64::MAX));
+    let limit = limit.min(state.settings.current().cache_limit.unwrap_or(u64::MAX));
     let root = state.config.cache_root();
     let needed = space_to_free(&root);
     let cleared = tokio::task::spawn_blocking(move || trim_dir(&root, limit, needed))
@@ -99,7 +111,7 @@ fn shortfall(free: u64, total: u64) -> u64 {
 
 /// `path` 所在磁盘的（可用，总）字节数；取不到时为 `None`。
 #[cfg(target_os = "linux")]
-fn disk_space(path: &Path) -> Option<(u64, u64)> {
+pub fn disk_space(path: &Path) -> Option<(u64, u64)> {
     use std::os::unix::ffi::OsStrExt;
 
     let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
@@ -118,7 +130,7 @@ fn disk_space(path: &Path) -> Option<(u64, u64)> {
 
 // shortcut: 只在 Linux（镜像）上检查剩余空间，其它系统要长期部署时再补。
 #[cfg(not(target_os = "linux"))]
-fn disk_space(_path: &Path) -> Option<(u64, u64)> {
+pub fn disk_space(_path: &Path) -> Option<(u64, u64)> {
     None
 }
 

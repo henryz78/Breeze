@@ -39,6 +39,7 @@ use crate::services::image_store::{
     DEFAULT_TIMEOUT_MS, ImageError, ImageRequest, ImageStore, write_file,
 };
 use crate::services::plugin_runtime::PluginService;
+use crate::services::settings::SettingsService;
 use crate::services::sync_service::{ensure_device_id, load_global_setting};
 use device_download::DeviceDownload;
 
@@ -172,8 +173,8 @@ struct Inner {
     running: watch::Sender<i64>,
     /// 写文件时持有读锁；取消后拿到写锁即说明没有写到一半的图片。
     writes: Arc<RwLock<()>>,
-    /// 下载只存到用户的设备，拒绝在服务端落盘。
-    device_only: bool,
+    /// 设置了下载只存到用户的设备时，拒绝在服务端落盘。
+    settings: Arc<SettingsService>,
     /// 已准备好、等浏览器来取的本机下载。
     device_downloads: std::sync::Mutex<HashMap<String, Arc<DeviceDownload>>>,
     device_slots: Semaphore,
@@ -193,7 +194,7 @@ impl DownloadService {
         images: Arc<ImageStore>,
         events: Arc<EventBus>,
         downloads_root: impl Into<PathBuf>,
-        device_only: bool,
+        settings: Arc<SettingsService>,
     ) -> Result<Self> {
         let wake = Arc::new(Notify::new());
         let on_change = Arc::clone(&wake);
@@ -217,7 +218,7 @@ impl DownloadService {
             wake,
             running: watch::Sender::new(0),
             writes: Arc::default(),
-            device_only,
+            settings,
             device_downloads: std::sync::Mutex::default(),
             device_slots: Semaphore::new(device_download::MAX_IMAGES),
         });
@@ -230,7 +231,7 @@ impl DownloadService {
     /// 入队。章节信息（目录 id、图源附带参数）需要先取详情，在后台完成。
     pub async fn submit(&self, request: EnqueueRequest) -> Result<TaskView> {
         let inner = &self.inner;
-        if inner.device_only {
+        if inner.settings.current().download_to_device {
             bail!(SERVER_DOWNLOADS_DISABLED);
         }
         let (source, comic_id) = inner.check_request(&request)?;
@@ -803,8 +804,8 @@ impl Inner {
             files: std::sync::Mutex::default(),
         });
 
-        // 网页直接写任务表，也可能有切换部署方式之前没下完的任务，所以在这里拦。
-        let outcome = if self.device_only {
+        // 网页直接写任务表，也可能有切换设置之前没下完的任务，所以在这里拦。
+        let outcome = if self.settings.current().download_to_device {
             Some(Err(anyhow!(SERVER_DOWNLOADS_DISABLED)))
         } else {
             tokio::select! {

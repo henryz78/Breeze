@@ -20,6 +20,7 @@ use tokio::time::{Instant, timeout, timeout_at};
 use crate::config::AiConfig;
 use crate::db::plugins;
 use crate::services::ai_taste;
+use crate::services::ai_usage;
 use crate::services::plugin_runtime::PluginService;
 use crate::state::AppState;
 
@@ -346,7 +347,7 @@ pub async fn run(
 impl Finder<'_> {
     async fn chat(&self, messages: &[Value], closing: usize) -> Result<Map<String, Value>> {
         let tools = tools(self.ai.tavily_key.is_some(), closing);
-        chat(self.ai, self.session_id, messages, tools).await
+        chat(self.state, self.ai, self.session_id, messages, tools).await
     }
 
     async fn search(&mut self, tool: &str, args: &Value) -> Result<Value> {
@@ -971,6 +972,7 @@ pub(super) fn tool(name: &str, description: &str, required: &[&str], properties:
 
 /// 问一次模型，返回它的消息。
 pub(super) async fn chat(
+    state: &AppState,
     ai: &AiConfig,
     session_id: &str,
     messages: &[Value],
@@ -986,9 +988,9 @@ pub(super) async fn chat(
     body["messages"] = json!(messages);
     body["tools"] = tools;
     let started = Instant::now();
-    let mut response = post_json(&url, &headers, &body, CHAT_TIMEOUT)
-        .await
-        .context("AI 服务出错")?;
+    let response = post_json(&url, &headers, &body, CHAT_TIMEOUT).await;
+    ai_usage::record(&state.db, response.as_ref().ok());
+    let mut response = response.context("AI 服务出错")?;
     let usage = response.get("usage").cloned().unwrap_or_default();
     tracing::info!("ai: model took {:.1?}, usage {usage}", started.elapsed());
     match response.pointer_mut("/choices/0/message").map(Value::take) {

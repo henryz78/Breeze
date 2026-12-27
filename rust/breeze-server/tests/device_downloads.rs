@@ -15,7 +15,10 @@ use tower::ServiceExt;
 const PREPARE: &str = "/api/v1/downloads/device";
 
 fn device_state() -> AppState {
-    common::state_with(|config| config.download_to_device = true)
+    common::state_with(|config| {
+        let target = ("BREEZE_DOWNLOAD_TARGET".to_string(), "device".to_string());
+        config.options.extend([target]);
+    })
 }
 
 /// 准备一次下载，返回下载地址。

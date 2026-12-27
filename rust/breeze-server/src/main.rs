@@ -2,12 +2,14 @@
 
 use anyhow::Result;
 use breeze_server::config::{Config, ParsedArgs, USAGE};
-use breeze_server::services::{log_forward, memory, storage};
+use breeze_server::services::{log_forward, memory, recent_errors, storage};
 use breeze_server::{AppState, app};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
 
 /// 收到退出信号后，等待进行中的请求完成的最长时间。
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -99,9 +101,10 @@ fn warn_about_auth(state: &AppState) {
 fn init_tracing() {
     let filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new("info,breeze_server=info,breeze_core=info"));
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_target(true)
+    let _ = tracing_subscriber::registry()
+        .with(filter)
+        .with(tracing_subscriber::fmt::layer())
+        .with(recent_errors::RecentErrors)
         .try_init();
 }
 

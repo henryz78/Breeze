@@ -26,6 +26,19 @@ pub fn configure_allocator() {
     }
 }
 
+/// 本进程占用的内存与机器的总内存（字节）；只有 Linux 上有。
+pub fn usage() -> Option<(u64, u64)> {
+    let used = read_kilobytes("/proc/self/status", "VmRSS:")?;
+    let total = read_kilobytes("/proc/meminfo", "MemTotal:")?;
+    Some((used * 1024, total * 1024))
+}
+
+fn read_kilobytes(path: &str, field: &str) -> Option<u64> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let line = text.lines().find_map(|line| line.strip_prefix(field))?;
+    line.split_whitespace().next()?.parse().ok()
+}
+
 /// 定期释放空闲的插件，并把腾出的内存还给系统。
 pub async fn release_idle_plugins(state: AppState) {
     let mut interval = tokio::time::interval(CHECK_INTERVAL);

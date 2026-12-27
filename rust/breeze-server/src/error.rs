@@ -108,7 +108,8 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let status = self.status();
         let message = self.message();
-        if status == StatusCode::INTERNAL_SERVER_ERROR {
+        // `Reasoned` 由产生它的地方记录。
+        if matches!(self, Self::Internal(_)) {
             tracing::error!("api error: {message}");
         }
         // `code` 保持数字（旧客户端按数字解析），新增的 `reason` 供需要分支

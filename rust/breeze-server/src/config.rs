@@ -2,10 +2,11 @@
 //!
 //! 优先顺序：命令行 > 环境变量 > 默认值。
 
+use std::collections::BTreeMap;
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Map, Value};
 
 /// 默认监听地址：允许局域网内的 C/S 客户端直接连。
@@ -24,6 +25,24 @@ pub const CACHE_DIR_NAME: &str = "cache";
 /// 临时文件根目录名（导出中间产物等，可安全清理）。
 pub const TEMP_DIR_NAME: &str = "temp";
 
+/// 也可以在管理页面修改的环境变量。
+pub const OPTION_NAMES: [&str; 7] = [
+    "BREEZE_AI_BASE_URL",
+    "BREEZE_AI_MODEL",
+    "BREEZE_AI_KEY",
+    "BREEZE_AI_EXTRA_BODY",
+    "BREEZE_TAVILY_KEY",
+    "BREEZE_DOWNLOAD_TARGET",
+    "BREEZE_CACHE_LIMIT_MB",
+];
+
+/// 这两个地址固定，不读环境变量，只有测试会改。
+pub const TAVILY_URL: &str = "BREEZE_TAVILY_URL";
+pub const BANGUMI_URL: &str = "BREEZE_BANGUMI_URL";
+
+/// [`OPTION_NAMES`] 的原文，键是环境变量名。
+pub type Options = BTreeMap<String, String>;
+
 /// 服务端运行配置。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -38,6 +57,13 @@ pub struct Config {
     pub auth_disabled: bool,
     /// 前面有反向代理：登录限制按它传来的访客 IP 计算。直接暴露端口时访客可以伪造，不能开。
     pub trust_proxy: bool,
+    /// 部署时填的选项；管理页面改过的以页面为准，生效的值从 `SettingsService` 取。
+    pub options: Options,
+}
+
+/// 从 [`Options`] 解析出来的设置。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Settings {
     /// 下载只存到用户自己的设备，不在服务端落盘。
     pub download_to_device: bool,
     /// 图片缓存的字节上限；网页设置里的上限更小时以网页为准。
@@ -46,7 +72,43 @@ pub struct Config {
     pub ai: Option<AiConfig>,
 }
 
-/// AI 服务的配置，只能用环境变量传：里面有密钥，不能让访客看到或修改。
+impl Settings {
+    pub fn parse(options: &Options) -> Result<Self> {
+        let raw = |name: &str| options.get(name).map_or("", String::as_str);
+        Ok(Self {
+            download_to_device: parse_download_target(raw("BREEZE_DOWNLOAD_TARGET"))?,
+            cache_limit: parse_cache_limit(raw("BREEZE_CACHE_LIMIT_MB"))?,
+            ai: ai_config(options),
+        })
+    }
+}
+
+/// 检查管理页面提交的值；部署时填错只会关掉对应功能，这里直接告诉用户。
+pub fn check_option(name: &str, value: &str) -> Result<()> {
+    if !OPTION_NAMES.contains(&name) {
+        bail!("unknown option: {name}");
+    }
+    let value = value.trim();
+    let is_url = value.starts_with("http://") || value.starts_with("https://");
+    match name {
+        _ if value.is_empty() => {}
+        "BREEZE_DOWNLOAD_TARGET" => {
+            parse_download_target(value)?;
+        }
+        "BREEZE_CACHE_LIMIT_MB" => {
+            parse_cache_limit(value)?;
+        }
+        "BREEZE_AI_BASE_URL" if !is_url => bail!("{name} must start with http:// or https://"),
+        "BREEZE_AI_EXTRA_BODY" => {
+            serde_json::from_str::<Map<String, Value>>(value)
+                .with_context(|| format!("{name} must be a JSON object"))?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// AI 服务的配置。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AiConfig {
     /// OpenAI 兼容接口的地址，不含 `/chat/completions`，结尾没有斜杠。
@@ -57,7 +119,6 @@ pub struct AiConfig {
     pub extra_body: Map<String, Value>,
     /// 联网搜索（Tavily）的密钥；为空时不联网，只查资料库和漫画源。
     pub tavily_key: Option<String>,
-    /// 以下两个地址固定，只有测试会改。
     pub tavily_url: String,
     pub bangumi_url: String,
 }
@@ -79,9 +140,7 @@ impl Default for Config {
             password: None,
             auth_disabled: false,
             trust_proxy: false,
-            download_to_device: false,
-            cache_limit: None,
-            ai: None,
+            options: Options::new(),
         }
     }
 }
@@ -128,13 +187,12 @@ impl Config {
         if let Ok(flag) = std::env::var("BREEZE_TRUST_PROXY") {
             config.trust_proxy = parse_flag(&flag);
         }
-        if let Ok(target) = std::env::var("BREEZE_DOWNLOAD_TARGET") {
-            config.download_to_device = parse_download_target(&target)?;
+        for name in OPTION_NAMES {
+            if let Ok(value) = std::env::var(name) {
+                config.options.insert(name.to_string(), value);
+            }
         }
-        if let Ok(limit) = std::env::var("BREEZE_CACHE_LIMIT_MB") {
-            config.cache_limit = parse_cache_limit(&limit)?;
-        }
-        config.ai = ai_config(|name| std::env::var(name).ok());
+        Settings::parse(&config.options)?;
         Ok(config)
     }
 
@@ -266,9 +324,10 @@ fn parse_cache_limit(raw: &str) -> Result<Option<u64>> {
 }
 
 /// 三项缺一不可。漏填时只关掉这个功能，不影响启动。
-fn ai_config(read: impl Fn(&str) -> Option<String>) -> Option<AiConfig> {
+fn ai_config(options: &Options) -> Option<AiConfig> {
     let value = |name: &str| {
-        read(name)
+        options
+            .get(name)
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
     };
@@ -294,8 +353,8 @@ fn ai_config(read: impl Fn(&str) -> Option<String>) -> Option<AiConfig> {
         model,
         extra_body: extra_body.and_then(Result::ok).unwrap_or_default(),
         tavily_key: value("BREEZE_TAVILY_KEY"),
-        tavily_url: "https://api.tavily.com".to_string(),
-        bangumi_url: "https://api.bgm.tv".to_string(),
+        tavily_url: value(TAVILY_URL).unwrap_or_else(|| "https://api.tavily.com".to_string()),
+        bangumi_url: value(BANGUMI_URL).unwrap_or_else(|| "https://api.bgm.tv".to_string()),
     })
 }
 
@@ -384,14 +443,28 @@ mod tests {
         assert!(parse_cache_limit("256MB").is_err());
     }
 
+    fn options(pairs: &[(&str, &str)]) -> Options {
+        pairs
+            .iter()
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn checks_values_from_the_admin_page() {
+        assert!(check_option("BREEZE_CACHE_LIMIT_MB", " 512 ").is_ok());
+        assert!(check_option("BREEZE_CACHE_LIMIT_MB", "lots").is_err());
+        assert!(check_option("BREEZE_DOWNLOAD_TARGET", "phone").is_err());
+        assert!(check_option("BREEZE_AI_BASE_URL", "https://ai.test/v1").is_ok());
+        assert!(check_option("BREEZE_AI_BASE_URL", "ai.test/v1").is_err());
+        assert!(check_option("BREEZE_AI_EXTRA_BODY", "off").is_err());
+        assert!(check_option("BREEZE_AI_EXTRA_BODY", "").is_ok());
+        assert!(check_option("BREEZE_PASSWORD", "x").is_err());
+    }
+
     #[test]
     fn ai_needs_address_key_and_model() {
-        let read = |pairs: &'static [(&'static str, &'static str)]| {
-            ai_config(|name| {
-                let pair = pairs.iter().find(|(key, _)| *key == name);
-                pair.map(|(_, value)| value.to_string())
-            })
-        };
+        let read = |pairs: &[(&str, &str)]| ai_config(&options(pairs));
         assert!(read(&[]).is_none());
         assert!(read(&[("BREEZE_AI_KEY", "k"), ("BREEZE_AI_MODEL", "m")]).is_none());
         let ai = read(&[
@@ -409,10 +482,12 @@ mod tests {
     #[test]
     fn ai_extra_body_must_be_an_object() {
         let extra = |raw: &str| {
-            let ai = ai_config(|name| match name {
-                "BREEZE_AI_EXTRA_BODY" => Some(raw.to_string()),
-                name => Some(name.to_string()),
-            });
+            let ai = ai_config(&options(&[
+                ("BREEZE_AI_BASE_URL", "https://ai.test/v1"),
+                ("BREEZE_AI_KEY", "k"),
+                ("BREEZE_AI_MODEL", "m"),
+                ("BREEZE_AI_EXTRA_BODY", raw),
+            ]));
             Value::Object(ai.unwrap().extra_body)
         };
         assert_eq!(extra(r#"{"a":{"b":1}}"#), json!({ "a": { "b": 1 } }));

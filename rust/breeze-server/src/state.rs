@@ -15,6 +15,7 @@ use crate::services::download_worker::DownloadService;
 use crate::services::files::FileSpace;
 use crate::services::image_store::ImageStore;
 use crate::services::plugin_runtime::PluginService;
+use crate::services::settings::SettingsService;
 use crate::services::sync_service::SyncService;
 
 /// 全局应用状态（`axum` 的 `State`）。
@@ -30,6 +31,7 @@ pub struct AppState {
     pub sync: Arc<SyncService>,
     pub events: Arc<EventBus>,
     pub auth: Arc<AuthService>,
+    pub settings: Arc<SettingsService>,
     pub started_at: Instant,
 }
 
@@ -57,13 +59,14 @@ impl AppState {
 
         let plugins = Arc::new(PluginService::new((*db).clone()));
         let images = Arc::new(ImageStore::new(&config, Arc::clone(&plugins)));
+        let settings = Arc::new(SettingsService::new(&config)?);
         let downloads = Arc::new(DownloadService::new(
             (*db).clone(),
             Arc::clone(&plugins),
             Arc::clone(&images),
             Arc::clone(&events),
             config.downloads_root(),
-            config.download_to_device,
+            Arc::clone(&settings),
         )?);
 
         // 云同步服务持有服务端设备 ID 与单飞锁；构造时会把 ID 落到 app_meta。
@@ -73,6 +76,7 @@ impl AppState {
 
         Ok(Self {
             auth,
+            settings,
             config: Arc::new(config),
             db,
             db_transactions: RpcTransactions::default(),

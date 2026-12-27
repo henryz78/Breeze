@@ -10,7 +10,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use breeze_core::db::repos;
 use breeze_server::app;
-use breeze_server::config::AiConfig;
+use breeze_server::config::{BANGUMI_URL, TAVILY_URL};
 use serde_json::{Value, json};
 
 const FIND: &str = "/api/v1/ai/find";
@@ -54,7 +54,11 @@ async fn answer(State(mock): State<Mock>, request: Request) -> Response {
             if replies.is_empty() {
                 return (StatusCode::UNAUTHORIZED, "bad key").into_response();
             }
-            Json(json!({ "choices": [{ "message": replies.remove(0) }] })).into_response()
+            Json(json!({
+                "choices": [{ "message": replies.remove(0) }],
+                "usage": { "prompt_tokens": 10, "completion_tokens": 2 },
+            }))
+            .into_response()
         }
         other => panic!("unexpected request: {other}"),
     }
@@ -74,15 +78,21 @@ async fn state_with_replies(replies: Vec<Value>) -> (breeze_server::state::AppSt
         let _ = axum::serve(listener, router).await;
     });
     let state = common::state_with(|config| {
-        config.ai = Some(AiConfig {
-            base_url: format!("{base}/v1"),
-            api_key: "ai-key".to_string(),
-            model: "test-model".to_string(),
-            extra_body: serde_json::from_value(json!({ "thinking": "off", "model": "x" })).unwrap(),
-            tavily_key: Some("web-key".to_string()),
-            tavily_url: base.clone(),
-            bangumi_url: base,
-        });
+        let url = format!("{base}/v1");
+        let options = [
+            ("BREEZE_AI_BASE_URL", url.as_str()),
+            ("BREEZE_AI_KEY", "ai-key"),
+            ("BREEZE_AI_MODEL", "test-model"),
+            (
+                "BREEZE_AI_EXTRA_BODY",
+                r#"{ "thinking": "off", "model": "x" }"#,
+            ),
+            ("BREEZE_TAVILY_KEY", "web-key"),
+            (TAVILY_URL, base.as_str()),
+            (BANGUMI_URL, base.as_str()),
+        ];
+        let options = options.map(|(name, value)| (name.to_string(), value.to_string()));
+        config.options.extend(options);
     });
     (state, requests)
 }
@@ -195,6 +205,15 @@ async fn recommends_only_comics_found_in_the_sources() {
     assert_eq!(picks[0]["item"]["id"], "real");
     assert_eq!(picks[0]["reason"], "轻松的校园恋爱");
     assert_eq!(picks[0]["tags"], json!(["校园"]));
+
+    let overview = common::get(&app(state.clone()), "/api/v1/admin").await;
+    let usage = overview.json()["aiUsage"].clone();
+    let sum = |key: &str| -> u64 {
+        let hours = usage.as_array().unwrap().iter();
+        hours.map(|hour| hour[key].as_u64().unwrap()).sum()
+    };
+    assert_eq!((sum("calls"), sum("failures")), (4, 0), "{usage}");
+    assert_eq!((sum("inputTokens"), sum("outputTokens")), (40, 8));
 
     let requests = requests.lock().unwrap();
     for (path, key, _) in requests.iter() {

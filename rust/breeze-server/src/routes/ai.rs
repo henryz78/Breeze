@@ -63,13 +63,14 @@ pub async fn review(
 ) -> ApiResult<Json<Value>> {
     let ai = ai_config(&state)?;
     let review = ai_review::run(&state, &ai, &request).await;
-    review
-        .map(Json)
-        .map_err(|error| ApiError::Upstream(format!("{error:#}")))
+    review.map(Json).map_err(|error| {
+        tracing::warn!("ai review failed: {error:#}");
+        ApiError::Upstream(format!("{error:#}"))
+    })
 }
 
 fn ai_config(state: &AppState) -> ApiResult<AiConfig> {
-    state.config.ai.clone().ok_or_else(|| {
+    state.settings.current().ai.clone().ok_or_else(|| {
         ApiError::bad_request_with("ai_not_configured", "AI is not configured on this server")
     })
 }

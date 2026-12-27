@@ -86,7 +86,7 @@ pub async fn run(state: &AppState, ai: &AiConfig, request: &ReviewRequest) -> Re
         }),
         json!({ "role": "user", "content": facts.to_string() }),
     ];
-    let message = chat(ai, &request.session_id, &messages, tools()).await?;
+    let message = chat(state, ai, &request.session_id, &messages, tools()).await?;
     let arguments = message
         .get("tool_calls")
         .and_then(|calls| calls.pointer("/0/function/arguments"));

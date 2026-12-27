@@ -3,6 +3,7 @@
 pub mod ai_find;
 pub mod ai_review;
 pub mod ai_taste;
+pub mod ai_usage;
 pub mod auth;
 pub mod download_worker;
 pub mod export;
@@ -13,5 +14,7 @@ pub mod log_forward;
 pub mod memory;
 pub mod plugin_fetch;
 pub mod plugin_runtime;
+pub mod recent_errors;
+pub mod settings;
 pub mod storage;
 pub mod sync_service;

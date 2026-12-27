@@ -62,7 +62,7 @@ impl DownloadService {
     /// 取详情并选好章节，返回下载编号。`chapters` 为空表示整本。
     pub async fn prepare_device_download(&self, request: EnqueueRequest) -> Result<String> {
         let inner = &self.inner;
-        if !inner.device_only {
+        if !inner.settings.current().download_to_device {
             bail!("downloads to the device are disabled");
         }
         let (source, mut comic_id) = inner.check_request(&request)?;
