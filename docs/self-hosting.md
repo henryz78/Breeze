@@ -89,7 +89,7 @@ docker compose up -d
 | `BREEZE_AI_KEY` | 接口的密钥 |
 | `BREEZE_AI_MODEL` | 模型名；要能调用工具，用图片找漫画还要能看图 |
 | `BREEZE_TAVILY_KEY` | 可不填。[Tavily](https://tavily.com) 的密钥，填了才会联网搜索 |
-| `BREEZE_AI_EXTRA_BODY` | 可不填。附加到每个模型请求里的参数，写成 JSON，写法以服务商为准。如 DeepSeek 关闭思考、加快回答：`{"thinking":{"type":"disabled"}}` |
+| `BREEZE_AI_EXTRA_BODY` | 可不填。附加到每个模型请求里的参数，写成 JSON，写法以服务商为准。如 Command Code 关闭思考、加快回答：`{"reasoning_effort":"off"}` |
 
 - 费用由密钥所属的账号承担；能登录的人都能用，没有次数限制。
 - 用户说的话、上传的图片、长期喜好和搜到的漫画资料会发给模型服务商；搜索词会发给 [Bangumi](https://bgm.tv)、Tavily 和漫画源。

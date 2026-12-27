@@ -626,8 +626,7 @@ impl Finder<'_> {
             .filter(|((found, _), tags)| {
                 let text = simplify(&tags.join(" / "));
                 let by_title = found.tags.is_empty();
-                !is_underage(&text)
-                    && (self.adult || !by_title || !is_fan_work(&found.item, &text))
+                !is_underage(&text) && (self.adult || !by_title || !is_fan_work(&found.item, &text))
             })
             .map(|((found, pick), mut tags)| {
                 // 卡片上已经有的不用再显示一遍。
