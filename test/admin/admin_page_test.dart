@@ -68,7 +68,7 @@ void main() {
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    final sent = <(String, Object?)>[];
+    final sent = <(String, String)>[];
     var limit = <String, Object>{
       'filled': true,
       'edited': false,
@@ -82,7 +82,7 @@ void main() {
     final httpClient = MockClient((request) async {
       final body = request.body.isEmpty ? null : jsonDecode(request.body);
       if (request.method != 'GET') {
-        sent.add(('${request.method} ${request.url.path}', body));
+        sent.add(('${request.method} ${request.url.path}', request.body));
       }
       switch (request.url.path) {
         case '/api/v1/admin':
@@ -179,7 +179,7 @@ void main() {
     await tap(find.text(t.admin.restore));
     expect(sent.last, (
       'PUT /api/v1/admin/settings',
-      {'BREEZE_CACHE_LIMIT_MB': null},
+      '{"BREEZE_CACHE_LIMIT_MB":null}',
     ));
     expect(find.text('256'), findsOneWidget);
 
@@ -201,7 +201,7 @@ void main() {
     await tap(find.text(t.admin.reset));
     await tester.enterText(find.byType(TextField), 'wrong');
     await tap(find.text(t.admin.reset).last);
-    expect(sent.last, ('POST /api/v1/admin/reset', {'password': 'wrong'}));
+    expect(sent.last, ('POST /api/v1/admin/reset', '{"password":"wrong"}'));
     expect(find.text(t.serverAuth.wrongPassword), findsOneWidget);
   });
 }
