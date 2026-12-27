@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/page/ai_find/ai_find.dart';
 import 'package:zephyr/page/discover/cubit/discover_cubit.dart';
 import 'package:zephyr/page/discover/service/discover_router.dart';
 import 'package:zephyr/page/discover/view/plugin_order_dialog.dart';
@@ -62,7 +63,23 @@ class _DiscoverView extends StatelessWidget {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 120),
           children: [
-            _buildPluginStoreButton(context),
+            if (aiFindAvailable) ...[
+              _buildEntry(
+                context,
+                icon: Icons.auto_awesome_rounded,
+                title: t.aiFind.title,
+                subtitle: t.aiFind.welcome,
+                onTap: () => context.pushRoute(const AiFindRoute()),
+              ),
+              const SizedBox(height: 8),
+            ],
+            _buildEntry(
+              context,
+              icon: Icons.storefront_outlined,
+              title: t.discover.pluginStore,
+              subtitle: t.discover.browseInstall,
+              onTap: () => context.pushRoute(const PluginStoreRoute()),
+            ),
             const SizedBox(height: 16),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -125,17 +142,23 @@ class _DiscoverView extends StatelessWidget {
     );
   }
 
-  Widget _buildPluginStoreButton(BuildContext context) {
+  Widget _buildEntry(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
     final c = context.calm;
     final m = context.calmMetrics;
     return CalmCard(
       padding: EdgeInsets.zero,
       radius: 16,
       child: CalmListTile(
-        title: t.discover.pluginStore,
-        subtitle: t.discover.browseInstall,
+        title: title,
+        subtitle: subtitle,
         borderRadius: 16,
-        onTap: () => context.pushRoute(const PluginStoreRoute()),
+        onTap: onTap,
         leading: Container(
           width: m.isMobile ? 40 : 34,
           height: m.isMobile ? 40 : 34,
@@ -144,11 +167,7 @@ class _DiscoverView extends StatelessWidget {
             borderRadius: BorderRadius.circular(11),
           ),
           alignment: Alignment.center,
-          child: Icon(
-            Icons.storefront_outlined,
-            size: m.isMobile ? 21 : 18,
-            color: c.accent,
-          ),
+          child: Icon(icon, size: m.isMobile ? 21 : 18, color: c.accent),
         ),
         trailing: Icon(
           Icons.chevron_right_rounded,
