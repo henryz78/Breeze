@@ -7,6 +7,8 @@ on:
     branches: [web]
   pull_request:
     branches: [web]
+  # GitHub 偶尔漏掉推送事件时，可以手动启动。
+  workflow_dispatch:
 
 permissions:
   contents: read
