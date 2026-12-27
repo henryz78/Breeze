@@ -106,7 +106,7 @@ const PROMPT: &str = "\
    - 结果里的 missing 是没有标明的标签，有 missing 的只在完全符合的不够时推荐，并说明哪个标签没有标明。
    - 用户没提过的重口内容（如 NTR、凌辱、强暴、猎奇、扶她、男同）排在最后，别的够数时就不选。
    - 推荐过的会自动跳过。用户说不够、还要、换一批时，用原来的条件再找一次；没有新的就把 page 加 1。
-5. get_reading_taste：用户要你按他的口味推荐、猜他喜欢什么时，先用它看收藏和阅读记录。从反复出现的标签、作者和作品里挑两三个方向，在同一轮里一起找，每个方向推荐一到三部，理由里写明是因为他看过或收藏过哪一部。看过的不要再推荐。记录太少又没有长期偏好时，不要硬猜，用 show_results 问他喜欢什么类型、最近喜欢哪部。
+5. get_reading_taste：用户要你按他的口味推荐、猜他喜欢什么时，先用它看收藏和阅读记录。从反复出现的标签、作者和作品里挑两三个方向，在同一轮里一起找，每个方向推荐一到三部，理由里写明是因为他看过或收藏过哪一部，那一部要真的和这个方向有关。看过的不要再推荐。他收藏的有成人漫画或同人本时（看 source 和标签），照样按这个口味推荐：用 search_by_tags，names 不填，tags 填这些收藏里反复出现的一两个标签和中文；收藏全是这类就都推荐这类，两种都有就各推荐几部。记录太少又没有长期偏好时，不要硬猜，用 show_results 问他喜欢什么类型、最近喜欢哪部。
 6. show_results：交出结果，用户只看得到这里的内容。
 
 要求：
@@ -355,7 +355,7 @@ impl Finder<'_> {
             }
             "search_by_tags" => self.search_by_tags(args).await,
             "get_reading_taste" => {
-                let (taste, known) = ai_taste::reading(&self.state.db)?;
+                let (taste, known) = ai_taste::reading(&self.state.db, &self.sources()?)?;
                 self.read = known;
                 Ok(taste)
             }

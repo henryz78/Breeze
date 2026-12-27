@@ -331,6 +331,8 @@ async fn uses_the_taste_and_remembers_preferences() {
     assert_eq!(taste["count"], 3, "{taste}");
     assert_eq!(taste["tags"], json!(["纯爱×6"]));
     assert_eq!(taste["authors"], json!(["某作者×6"]));
+    assert_eq!(taste["comics"][0]["tags"], json!(["纯爱"]));
+    assert!(taste["comics"][0]["source"].is_string(), "{taste}");
     // 收藏过的不再推荐。
     let matches = output(2)["matches"].clone();
     assert_eq!(matches.as_array().unwrap().len(), 1, "{matches}");

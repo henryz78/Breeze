@@ -36,8 +36,8 @@ pub fn remember(db: &Db, note: &str) -> Result<bool> {
     Ok(true)
 }
 
-/// 收藏和看过的漫画，以及从中统计出的标签和作者。
-pub fn reading(db: &Db) -> Result<(Value, Vec<ShownComic>)> {
+/// 收藏和看过的漫画，以及从中统计出的标签和作者；`sources` 是漫画源的编号和名称。
+pub fn reading(db: &Db, sources: &[(String, String)]) -> Result<(Value, Vec<ShownComic>)> {
     let favorites = repos::favorites::list_active(db.handle())?;
     let histories = repos::histories::list_active(db.handle(), false, None, None)?;
     let mut seen = HashSet::new();
@@ -53,6 +53,10 @@ pub fn reading(db: &Db) -> Result<(Value, Vec<ShownComic>)> {
         if !seen.insert(format!("{source}:{id}")) {
             continue;
         }
+        let source_name = sources
+            .iter()
+            .find(|(uuid, _)| *uuid == source)
+            .map(|(_, name)| name);
         known.push(ShownComic { source, id });
         // 点开就退出的不算喜欢。
         let number = |key: &str| comic.get(key).and_then(Value::as_i64).unwrap_or(0);
@@ -63,14 +67,20 @@ pub fn reading(db: &Db) -> Result<(Value, Vec<ShownComic>)> {
         let text = text_of(comic.get("metadata"));
         let metadata: Value = serde_json::from_str(text).unwrap_or_default();
         let info = json!({ "metadata": metadata });
-        for tag in tags_of(&info) {
-            *tags.entry(tag).or_insert(0) += weight;
+        let own_tags = tags_of(&info);
+        for tag in &own_tags {
+            *tags.entry(tag.clone()).or_insert(0) += weight;
         }
         for author in authors_of(&info) {
             *authors.entry(author).or_insert(0) += weight;
         }
         let title = clip(text_of(comic.get("title")), 60);
-        comics.push(json!({ "title": title, "favorite": weight == 2 }));
+        comics.push(json!({
+            "title": title,
+            "favorite": weight == 2,
+            "source": source_name,
+            "tags": own_tags.iter().take(6).collect::<Vec<_>>(),
+        }));
     }
     if comics.len() < MIN_COMICS {
         let note = "收藏和看过的漫画太少，看不出口味";
