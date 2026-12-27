@@ -126,7 +126,7 @@ module.exports = {
         { id: 'broken', title: '堀與宮村' },
         { id: 'fan', title: '堀與宮村 同人', cover: {}, metadata: [] },
         { id: 'other', title: '別的漫畫', cover: {}, metadata: [] },
-        { id: 'real', title: '堀與宮村', cover: {}, metadata: [{ type: 'author', name: '作者', value: ['HERO'] }] },
+        { id: 'real', title: '堀與宮村', cover: {}, metadata: [{ type: 'tags', name: '分类', value: ['恋爱'] }] },
         { id: 'second', title: '堀與宮村 番外', cover: {}, metadata: [] },
         { id: 'third', title: '堀與宮村 短篇', cover: {}, metadata: [] },
       ],
@@ -135,7 +135,7 @@ module.exports = {
   }),
   getComicDetail: async () => ({
     data: { normal: { comicInfo: {
-      metadata: [{ type: 'tags', name: '标签', value: ['校园'] }],
+      metadata: [{ type: 'tags', name: '标签', value: ['校园', '恋爱'] }],
     } } },
   }),
 };

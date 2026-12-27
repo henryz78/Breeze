@@ -598,7 +598,10 @@ impl Finder<'_> {
             .iter()
             .zip(tags)
             .filter(|(_, tags)| !is_underage(&simplify(&tags.join(" / "))))
-            .map(|((found, pick), tags)| {
+            .map(|((found, pick), mut tags)| {
+                // 卡片上已经有的不用再显示一遍。
+                let on_card = tags_of(&found.item);
+                tags.retain(|tag| !on_card.contains(tag));
                 json!({
                     "source": found.source,
                     "item": found.item,
