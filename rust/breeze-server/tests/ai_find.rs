@@ -413,6 +413,47 @@ async fn filters_by_length_and_marks_recommended_comics() {
 }
 
 #[tokio::test]
+async fn recommends_only_comics_with_chapters() {
+    let search = json!({ "titles": ["堀与宫村"] });
+    let finish = |picks: Value| {
+        let args = json!({ "reply": "结果", "picks": picks });
+        json!({ "tool_calls": [call("b", "show_results", args)] })
+    };
+    let good = json!({ "ref": "r1", "reason": "好看" });
+    let empty = json!({ "ref": "r3", "reason": "好看" });
+    let (state, requests) = state_with_replies(vec![
+        json!({ "tool_calls": [call("a", "search_sources", search)] }),
+        finish(json!([good, empty])),
+        finish(json!([good])),
+    ])
+    .await;
+    // 一个漫画源里全都没有章节，另一个只有短篇没有。
+    let script = |uuid: &str, eps: &str| {
+        let eps = format!("data: {{ normal: {{ eps: {eps}, comicInfo:");
+        SOURCE_SCRIPT
+            .replace("ai-source", uuid)
+            .replace("getComicDetail: async ()", "getComicDetail: async (args)")
+            .replace("data: { normal: { comicInfo:", &eps)
+    };
+    common::install_script(&state, "locked", &script("locked", "[]")).await;
+    let some = "args.comicId === 'third' ? [] : [{}]";
+    common::install_script(&state, "open", &script("open", some)).await;
+
+    let events = find(&state, ask("找一部")).await;
+    let picks = events.last().unwrap()["result"]["picks"].clone();
+    assert_eq!(picks.as_array().unwrap().len(), 1, "{picks}");
+    assert_eq!(picks[0]["source"], "open");
+    let requests = requests.lock().unwrap();
+    let messages = requests.last().unwrap().2["messages"].as_array().unwrap();
+    let sources = messages[3]["content"].as_str().unwrap();
+    let sources: Value = serde_json::from_str(sources).unwrap();
+    let unreadable = sources["unreadableSources"].as_array().unwrap();
+    assert_eq!(unreadable.len(), 1, "{sources}");
+    let refused = messages[5]["content"].as_str().unwrap();
+    assert!(refused.contains("r3 没有章节"), "{refused}");
+}
+
+#[tokio::test]
 async fn hands_back_picks_with_unwanted_tags() {
     let finish = |id: &str, avoid: Value, picks: Value| {
         let args = json!({ "reply": "结果", "avoid": avoid, "picks": picks });

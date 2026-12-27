@@ -97,7 +97,7 @@ const PROMPT: &str = "\
 步骤：
 1. search_database：按题材标签或关键词查漫画资料库 Bangumi，先用它。标签用中文，如 校园、恋爱、搞笑、治愈、悬疑、已完结；结果太少就减少标签。它不能排除标签，用户不要的内容由你看结果里的标签和简介来排除。volumes 是册数，ended 是完结日期：用户要短的，就填 max_volumes（一两卷填 2，没说多短填 5），只从这样查到的里面选；要已完结的，看 ended。
 2. web_search（有这个工具时）：只在用户只记得剧情、作品很新、需要确认图片线索时使用，最多 4 次。
-3. search_sources：用书名在用户的漫画源里核对，一次传多个书名。只有这里搜到的才能推荐。用户要找的就是成人漫画或同人本时 adult 填 true，否则填 false。简繁体会自动转换，不用重复搜；搜不到时换原名或别名再试一次。
+3. search_sources：用书名在用户的漫画源里核对，一次传多个书名。只有这里搜到的才能推荐。用户要找的就是成人漫画或同人本时 adult 填 true，否则填 false。简繁体会自动转换，不用重复搜；搜不到时换原名或别名再试一次。unreadableSources 里的漫画源现在拿不到章节，结果已经去掉；只有别处都没有时才告诉用户，可以去登录它试试。
 4. search_by_tags：找某个角色或作品的同人本、找成人漫画时用它，跳过前面三步。它会打开每一部的详情核对真实标签，只有这里搜到的也能推荐。
    - names 填角色或作品的中文名、日文名和英文名；只按标签找时不填。
    - minor：names 里有原作设定未满 18 岁的角色时填 true，如 初音未来（16 岁）；成年或没有设定年龄时填 false。填 true 只会找到全年龄的作品，在 reply 里说明一句。
@@ -512,26 +512,51 @@ impl Finder<'_> {
         answers.sort_by_key(|(title_index, source_index, _)| (*title_index, *source_index));
 
         let limit = (MAX_MATCHES / titles.len()).max(2);
-        let mut matches: Vec<Vec<Value>> = vec![Vec::new(); titles.len()];
         let mut answered = HashSet::new();
+        let mut found = Vec::new();
         for (title_index, source_index, answer) in &answers {
             answered.insert(*source_index);
-            let (uuid, source_name) = &sources[*source_index];
+            let uuid = &sources[*source_index].0;
             for item in self.best_matches(uuid, &titles[*title_index], answer, limit) {
-                let id = id_of(&item);
-                let mut shown = self.shown.iter();
-                let recommended = shown.any(|comic| comic.source == *uuid && comic.id == id);
-                let described = json!({
-                    "ref": self.reference(uuid, &item, Vec::new()),
-                    "title": item.get("title"),
-                    "sameTitle": is_exact_title(&titles[*title_index], text_of(item.get("title"))),
-                    "info": clip(&info_of(&item), 100),
-                    "source": source_name,
-                    "recommended": recommended,
-                });
-                matches[*title_index].push(described);
+                found.push((*title_index, *source_index, item));
             }
         }
+        let probes = sources.iter().enumerate().map(|(index, (uuid, _))| {
+            let items: Vec<&Value> = found
+                .iter()
+                .filter(|(_, source_index, _)| *source_index == index)
+                .map(|(_, _, item)| item)
+                .take(2)
+                .collect();
+            self.is_unreadable(uuid, items)
+        });
+        let unreadable = join_all(probes).await;
+
+        let mut matches: Vec<Vec<Value>> = vec![Vec::new(); titles.len()];
+        for (title_index, source_index, item) in found {
+            if unreadable[source_index] {
+                continue;
+            }
+            let (uuid, source_name) = &sources[source_index];
+            let id = id_of(&item);
+            let mut shown = self.shown.iter();
+            let recommended = shown.any(|comic| comic.source == *uuid && comic.id == id);
+            let described = json!({
+                "ref": self.reference(uuid, &item, Vec::new()),
+                "title": item.get("title"),
+                "sameTitle": is_exact_title(&titles[title_index], text_of(item.get("title"))),
+                "info": clip(&info_of(&item), 100),
+                "source": source_name,
+                "recommended": recommended,
+            });
+            matches[title_index].push(described);
+        }
+        let unreadable: Vec<&str> = sources
+            .iter()
+            .zip(unreadable)
+            .filter(|(_, unreadable)| *unreadable)
+            .map(|((_, name), _)| name.as_str())
+            .collect();
         let results: Vec<Value> = titles
             .iter()
             .zip(matches)
@@ -540,7 +565,18 @@ impl Finder<'_> {
         Ok(json!({
             "results": results,
             "unavailableSources": unavailable(&sources, &answered),
+            "unreadableSources": unreadable,
         }))
+    }
+
+    /// 抽查搜到的头两部：都没有章节时，这个漫画源多半要先登录，或不给服务器所在的地区看。
+    async fn is_unreadable(&self, uuid: &str, items: Vec<&Value>) -> bool {
+        let details = items.iter().map(|item| {
+            let info = comic_info(&self.state.plugins, uuid, item);
+            timeout(DETAIL_TIMEOUT, info)
+        });
+        let details = join_all(details).await;
+        !details.is_empty() && details.iter().all(|info| matches!(info, Ok(None)))
     }
 
     /// 按角色、作品和标签找，打开详情核对真实标签；不要的标签在这里就去掉，不靠模型判断。
@@ -663,13 +699,26 @@ impl Finder<'_> {
             })
             .collect();
         let tags = join_all(chosen.iter().map(|(found, _)| self.real_tags(found))).await;
+        let refs = chosen.iter().zip(&tags);
+        let unreadable: Vec<&str> = refs
+            .filter(|(_, tags)| tags.is_none())
+            .map(|((_, pick), _)| text_of(pick.get("ref")))
+            .collect();
+        if can_retry && !unreadable.is_empty() {
+            let unreadable = unreadable.join("、");
+            bail!("{unreadable} 没有章节，用户看不了，换成别的来源或别的漫画后重新提交");
+        }
+        let chosen: Vec<_> = chosen
+            .into_iter()
+            .zip(tags)
+            .filter_map(|(chosen, tags)| Some((chosen, tags?)))
+            .collect();
         let avoided = |tags: &[String]| {
             let text = simplify(&tags.join(" / "));
             self.avoid.iter().any(|name| mentions(&text, name))
         };
         let refused: Vec<&str> = chosen
             .iter()
-            .zip(&tags)
             .filter(|(_, tags)| avoided(tags))
             .map(|((_, pick), _)| text_of(pick.get("ref")))
             .collect();
@@ -678,8 +727,7 @@ impl Finder<'_> {
             bail!("{refused} 标了用户不要的标签，去掉或换掉后重新提交，不要替它们找理由");
         }
         let picks: Vec<Value> = chosen
-            .iter()
-            .zip(tags)
+            .into_iter()
             .filter(|(_, tags)| !avoided(tags))
             .filter(|((found, _), tags)| {
                 let text = simplify(&tags.join(" / "));
@@ -699,7 +747,7 @@ impl Finder<'_> {
             })
             .collect();
         if picks.is_empty() && !wanted.is_empty() {
-            bail!("这些不能推荐：ref 要用搜索结果里的编号，也不能是同人图集或未成年人内容");
+            bail!("这些不能推荐：ref 要用结果里的编号，也不能是没有章节、同人图集或未成年人内容");
         }
         let note = text_of(args.get("remember")).trim();
         let remembered = ai_taste::remember(&self.state.db, note).unwrap_or_else(|error| {
@@ -713,13 +761,16 @@ impl Finder<'_> {
         }))
     }
 
-    async fn real_tags(&self, found: &Found) -> Vec<String> {
+    /// 没有章节时返回 `None`；没来得及打开详情的不显示标签。
+    async fn real_tags(&self, found: &Found) -> Option<Vec<String>> {
         if !found.tags.is_empty() {
-            return found.tags.clone();
+            return Some(found.tags.clone());
         }
         let info = comic_info(&self.state.plugins, &found.source, &found.item);
-        let info = timeout(DETAIL_TIMEOUT, info).await;
-        info.map(|info| tags_of(&info)).unwrap_or_default()
+        match timeout(DETAIL_TIMEOUT, info).await {
+            Ok(info) => Some(tags_of(&info?)),
+            Err(_) => Some(Vec::new()),
+        }
     }
 }
 
@@ -869,7 +920,7 @@ impl TagQuery {
         for batch in items.chunks(TAG_CHECK_BATCH) {
             let details = batch.iter().map(|item| comic_info(plugins, uuid, item));
             for (item, info) in batch.iter().zip(join_all(details).await) {
-                matches.extend(self.check(item, &info));
+                matches.extend(info.and_then(|info| self.check(item, &info)));
             }
             let complete = matches.iter().filter(|found| found.missing.is_empty());
             if complete.count() >= MAX_TAG_MATCHES {
@@ -933,20 +984,17 @@ fn is_fan_work(item: &Value, tags: &str) -> bool {
         .any(|mark| mentions(&title, mark) || mentions(tags, mark))
 }
 
-/// 漫画详情；打不开时用搜索结果里的信息。
-async fn comic_info(plugins: &PluginService, uuid: &str, item: &Value) -> Value {
+/// 漫画详情；打不开时用搜索结果里的信息，打开了却没有章节时返回 `None`。
+async fn comic_info(plugins: &PluginService, uuid: &str, item: &Value) -> Option<Value> {
     let extern_data = item.get("extern").cloned().unwrap_or_else(|| json!({}));
     let args = json!({ "comicId": id_of(item), "extern": extern_data });
-    plugins
-        .call_json(uuid, uuid, "getComicDetail", &args, "")
-        .await
-        .ok()
-        .and_then(|mut detail| {
-            detail
-                .pointer_mut("/data/normal/comicInfo")
-                .map(Value::take)
-        })
-        .unwrap_or_else(|| item.clone())
+    let detail = plugins.call_json(uuid, uuid, "getComicDetail", &args, "");
+    let mut detail = detail.await.unwrap_or_default();
+    if detail.pointer("/data/normal/eps") == Some(&json!([])) {
+        return None;
+    }
+    let info = detail.pointer_mut("/data/normal/comicInfo");
+    Some(info.map_or_else(|| item.clone(), Value::take))
 }
 
 /// 没有返回结果的漫画源。
