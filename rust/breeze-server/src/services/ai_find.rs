@@ -28,6 +28,8 @@ const SEARCH_TIME: Duration = Duration::from_secs(40);
 const CLOSING_ROUNDS: usize = 3;
 /// 一次最多核对几个书名。
 const MAX_TITLES: usize = 8;
+/// 每个漫画源一次最多给模型看几条，按书名平分：只搜一个角色名时，同人本会有很多。
+const MAX_MATCHES: usize = 12;
 const MAX_SOURCE_CALLS: usize = 16;
 /// 一次查找最多联网搜索几次：免费额度有限，搜多了也慢。
 const MAX_WEB_SEARCHES: usize = 4;
@@ -42,9 +44,9 @@ const PROMPT: &str = "\
 你是漫画应用里的找漫画助手。用户用一句话或一张图描述想看的漫画，你用工具查找，最后调用 show_results 交出结果。
 
 步骤：
-1. search_database：按题材标签或关键词查漫画资料库，先用它。标签用中文，如 校园、恋爱、搞笑、治愈、悬疑、已完结；结果太少就减少标签。它不能排除标签，用户不要的内容由你看结果里的标签和简介来排除。
+1. search_database：按题材标签或关键词查漫画资料库 Bangumi，先用它。标签用中文，如 校园、恋爱、搞笑、治愈、悬疑、已完结；结果太少就减少标签。它不能排除标签，用户不要的内容由你看结果里的标签和简介来排除。
 2. web_search（有这个工具时）：只在用户只记得剧情、作品很新、需要确认图片线索时使用，最多 4 次。
-3. search_sources：用书名在用户的漫画源里核对，一次传多个书名。只有这里搜到的才能推荐。简繁体会自动转换，不用重复搜；搜不到时换原名或别名再试一次。
+3. search_sources：用书名在用户的漫画源里核对，一次传多个书名。只有这里搜到的才能推荐。简繁体会自动转换，不用重复搜；搜不到时换原名或别名再试一次。找某个角色的同人本时跳过前两步，直接传角色的中文名、日文名和英文名，不要加「同人」「中文」这类词；传的名字越少，每个名字返回的结果越多。
 4. show_results：交出结果，用户只看得到这里的内容。
 
 要求：
@@ -52,7 +54,8 @@ const PROMPT: &str = "\
 - 同一部漫画只选一个来源，选书名最吻合的；不要选同人、画集、小说，除非用户要。
 - 用户给了图片时，先看角色名、对白和画风。能想到可能的作品就马上用 search_sources 核对这些书名；联网只搜角色名和专有名词，整句对白基本搜不到。不确定就说明是猜的。
 - 凭记忆想到的书名也要在漫画源里核对过才能推荐。没找到就如实说，把最可能的书名告诉用户，说明现有的漫画源里没有，并建议补充线索或安装更多漫画源；不要猜哪个漫画源会有。
-- 理由写一句话，说明为什么符合要求，不要剧透。
+- 理由写一句话，说明为什么符合要求，不要剧透。你看不到搜到的漫画的画面，只写搜索结果里有的信息，没有标明的就说没有标明。
+- 用户看不到编号，回复和理由里一律写书名。
 - 用户在等，尽快给出结果：按条件找时一般查一两次资料库、核对一次书名就够。能同时进行的搜索放在同一轮里调用。
 - 资料库的结果里已经有评分、标签和简介，不要再逐部去查。
 - 用用户所用的语言回复。
@@ -373,12 +376,13 @@ impl Finder<'_> {
         }
         answers.sort_by_key(|(title_index, source_index, _)| (*title_index, *source_index));
 
+        let limit = (MAX_MATCHES / titles.len()).max(2);
         let mut matches: Vec<Vec<Value>> = vec![Vec::new(); titles.len()];
         let mut answered = HashSet::new();
         for (title_index, source_index, answer) in &answers {
             answered.insert(*source_index);
             let (uuid, source_name) = &sources[*source_index];
-            for item in self.best_matches(&titles[*title_index], answer) {
+            for item in self.best_matches(&titles[*title_index], answer, limit) {
                 let described = json!({
                     "ref": self.reference(uuid, &item),
                     "title": item.get("title"),
@@ -402,8 +406,8 @@ impl Finder<'_> {
         Ok(json!({ "results": results, "unavailableSources": unavailable }))
     }
 
-    /// 书名对得上的最多两条；都对不上时留第一条，可能是同一部的另一个译名。
-    fn best_matches(&self, title: &str, answer: &Value) -> Vec<Value> {
+    /// 书名对得上的最多 `limit` 条；都对不上时留第一条，可能是同一部的另一个译名。
+    fn best_matches(&self, title: &str, answer: &Value, limit: usize) -> Vec<Value> {
         let items: Vec<&Value> = items_of(answer)
             .iter()
             .filter(|item| is_comic(item) && !self.is_blocked(item))
@@ -411,7 +415,7 @@ impl Finder<'_> {
         let matched: Vec<Value> = items
             .iter()
             .filter(|item| same_title(title, text_of(item.get("title"))))
-            .take(2)
+            .take(limit)
             .map(|item| (*item).clone())
             .collect();
         if matched.is_empty() {

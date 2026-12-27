@@ -121,6 +121,8 @@ module.exports = {
         { id: 'fan', title: '堀與宮村 同人', cover: {}, metadata: [] },
         { id: 'other', title: '別的漫畫', cover: {}, metadata: [] },
         { id: 'real', title: '堀與宮村', cover: {}, metadata: [{ type: 'author', name: '作者', value: ['HERO'] }] },
+        { id: 'second', title: '堀與宮村 番外', cover: {}, metadata: [] },
+        { id: 'third', title: '堀與宮村 短篇', cover: {}, metadata: [] },
       ],
       paging: { page: args.page, hasReachedMax: true },
     },
@@ -210,6 +212,10 @@ async fn recommends_only_comics_found_in_the_sources() {
             .contains("堀与宫村")
     );
     assert!(messages[4]["content"].as_str().unwrap().contains("429"));
+    // 只搜一个书名时，对得上的都给模型看。
+    let messages = chats[2]["messages"].as_array().unwrap();
+    let sources = messages.last().unwrap()["content"].as_str().unwrap();
+    assert!(sources.contains("r3"), "{sources}");
 }
 
 #[tokio::test]

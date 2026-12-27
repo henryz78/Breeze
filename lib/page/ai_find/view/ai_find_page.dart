@@ -365,7 +365,10 @@ class _TurnView extends StatelessWidget {
               reply,
               style: TextStyle(fontSize: m.body, color: c.text, height: 1.6),
             ),
-          if (turn.reply != null && turn.picks.isEmpty)
+          // 闲聊或反问时没有查过漫画源，不提示。
+          if (turn.reply != null &&
+              turn.picks.isEmpty &&
+              turn.steps.any((step) => step.tool == 'search_sources'))
             const Align(
               alignment: Alignment.centerLeft,
               child: Padding(

@@ -115,6 +115,7 @@ void main() {
     await tester.tap(find.text(t.common.retry));
     await settle();
     expect(find.text('HTTP 401'), findsNothing);
+    push({'type': 'step', 'tool': 'search_sources', 'query': '排球'});
     push({
       'type': 'result',
       'result': {'reply': '没有找到，记得主角的名字吗？', 'picks': <Object>[]},
