@@ -218,6 +218,57 @@ async fn recommends_only_comics_found_in_the_sources() {
     assert!(sources.contains("r3"), "{sources}");
 }
 
+const TAG_SOURCE_SCRIPT: &str = r#"
+const comics = {
+  1: ['推荐过的', ['中文']],
+  2: ['标题没写', ['中文', 'NTR']],
+  3: ['英文的', ['英文']],
+  4: ['符合的', ['全彩', '中文']],
+};
+module.exports = {
+  getInfo: async () => ({ name: 'Source', uuid: 'tag-source', version: '1.0.0' }),
+  searchComic: async () => ({
+    data: { items: Object.keys(comics).map((id) => (
+      { id: Number(id), title: `流螢 ${comics[id][0]}`, cover: {}, metadata: [] }
+    )) },
+  }),
+  getComicDetail: async (args) => ({
+    data: { normal: { comicInfo: {
+      metadata: [{ type: 'tags', name: '标签', value: comics[args.comicId][1] }],
+    } } },
+  }),
+};
+"#;
+
+#[tokio::test]
+async fn finds_by_the_real_tags_and_skips_shown_comics() {
+    let search = json!({ "names": ["流萤"], "tags": ["中文/chinese"], "exclude": ["NTR"] });
+    let results = json!({ "reply": "好", "picks": [{ "ref": "r1", "reason": "符合" }] });
+    let (state, requests) = state_with_replies(vec![
+        json!({ "tool_calls": [call("a", "search_by_tags", search)] }),
+        json!({ "tool_calls": [call("b", "show_results", results)] }),
+    ])
+    .await;
+    common::install_script(&state, "tag-source", TAG_SOURCE_SCRIPT).await;
+    let mut body = ask("再来几部");
+    body["shown"] = json!([{ "source": "tag-source", "id": "1" }]);
+
+    let events = find(&state, body).await;
+    assert_eq!(events[0]["query"], "流萤、中文、-NTR");
+    let pick = &events[1]["result"]["picks"][0];
+    assert_eq!(pick["item"]["id"], 4, "{}", events[1]);
+    assert_eq!(pick["tags"], json!(["中文", "全彩"]));
+
+    let requests = requests.lock().unwrap();
+    let messages = requests[1].2["messages"].as_array().unwrap();
+    let output = messages.last().unwrap()["content"].as_str().unwrap();
+    let output: Value = serde_json::from_str(output).unwrap();
+    let matches = output["matches"].as_array().unwrap();
+    assert_eq!(matches.len(), 2, "{output}");
+    assert_eq!(matches[1]["title"], "流螢 英文的");
+    assert_eq!(matches[1]["missing"], json!(["中文"]));
+}
+
 #[tokio::test]
 async fn sends_the_picture_and_wraps_up_in_time() {
     let search = json!({ "tool_calls": [call("a", "web_search", json!({ "query": "x" }))] });
@@ -245,7 +296,7 @@ async fn sends_the_picture_and_wraps_up_in_time() {
     // 联网搜索另有上限。
     let web_searches = requests.iter().filter(|(path, ..)| path == "/search");
     assert_eq!(web_searches.count(), 8);
-    assert_eq!(chats[0]["tools"].as_array().unwrap().len(), 4);
+    assert_eq!(chats[0]["tools"].as_array().unwrap().len(), 5);
     assert_eq!(chats[5]["tools"].as_array().unwrap().len(), 2);
     assert_eq!(chats[7]["tools"].as_array().unwrap().len(), 1);
     let content = &chats[0]["messages"][1]["content"];

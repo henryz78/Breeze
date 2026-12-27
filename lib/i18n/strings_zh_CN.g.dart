@@ -4441,6 +4441,12 @@ class Translations$aiFind$zh_CN {
 	/// zh-CN: '在漫画源里找：$query'
 	String stepSources({required Object query}) => '在漫画源里找：${query}';
 
+	/// zh-CN: '按标签找：$query'
+	String stepTags({required Object query}) => '按标签找：${query}';
+
+	/// zh-CN: '再来几部'
+	String get more => '再来几部';
+
 	/// zh-CN: '没有完成查找'
 	String get failed => '没有完成查找';
 
@@ -6905,6 +6911,8 @@ extension on Translations {
 			'aiFind.stepDatabase' => ({required Object query}) => '查资料库：${query}',
 			'aiFind.stepWeb' => ({required Object query}) => '联网搜索：${query}',
 			'aiFind.stepSources' => ({required Object query}) => '在漫画源里找：${query}',
+			'aiFind.stepTags' => ({required Object query}) => '按标签找：${query}',
+			'aiFind.more' => '再来几部',
 			'aiFind.failed' => '没有完成查找',
 			'aiFind.stopped' => '已停止',
 			'aiFind.disconnected' => '连接中断了',

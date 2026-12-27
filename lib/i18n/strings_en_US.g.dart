@@ -1688,6 +1688,8 @@ class _Translations$aiFind$en_US extends Translations$aiFind$zh_CN {
 	@override String stepDatabase({required Object query}) => 'Manga database: ${query}';
 	@override String stepWeb({required Object query}) => 'Web search: ${query}';
 	@override String stepSources({required Object query}) => 'Your sources: ${query}';
+	@override String stepTags({required Object query}) => 'By tags: ${query}';
+	@override String get more => 'Show me more';
 	@override String get failed => 'The search did not finish';
 	@override String get stopped => 'Stopped';
 	@override String get disconnected => 'The connection was lost';
@@ -3530,6 +3532,8 @@ extension on TranslationsEnUs {
 			'aiFind.stepDatabase' => ({required Object query}) => 'Manga database: ${query}',
 			'aiFind.stepWeb' => ({required Object query}) => 'Web search: ${query}',
 			'aiFind.stepSources' => ({required Object query}) => 'Your sources: ${query}',
+			'aiFind.stepTags' => ({required Object query}) => 'By tags: ${query}',
+			'aiFind.more' => 'Show me more',
 			'aiFind.failed' => 'The search did not finish',
 			'aiFind.stopped' => 'Stopped',
 			'aiFind.disconnected' => 'The connection was lost',

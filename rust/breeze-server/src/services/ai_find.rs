@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
+use futures_util::future::join_all;
 use rquickjs_playground::{
     BuildHttpClientOptions, build_http_client_ex, current_http_client_config,
 };
@@ -31,6 +32,14 @@ const MAX_TITLES: usize = 8;
 /// 每个漫画源一次最多给模型看几条，按书名平分：只搜一个角色名时，同人本会有很多。
 const MAX_MATCHES: usize = 12;
 const MAX_SOURCE_CALLS: usize = 16;
+/// 按标签找时，每个漫画源一次打开几部的详情、最多打开几部、符合条件的给模型看几部。
+const TAG_CHECK_BATCH: usize = 12;
+const MAX_TAG_CHECKS: usize = 36;
+const MAX_TAG_MATCHES: usize = 10;
+/// 按标签找时始终排除未成年人内容。
+const UNDERAGE: [&str; 8] = [
+    "萝莉", "正太", "幼女", "幼童", "ロリ", "ショタ", "lolicon", "shotacon",
+];
 /// 一次查找最多联网搜索几次：免费额度有限，搜多了也慢。
 const MAX_WEB_SEARCHES: usize = 4;
 const CHAT_TIMEOUT: Duration = Duration::from_secs(120);
@@ -46,8 +55,14 @@ const PROMPT: &str = "\
 步骤：
 1. search_database：按题材标签或关键词查漫画资料库 Bangumi，先用它。标签用中文，如 校园、恋爱、搞笑、治愈、悬疑、已完结；结果太少就减少标签。它不能排除标签，用户不要的内容由你看结果里的标签和简介来排除。
 2. web_search（有这个工具时）：只在用户只记得剧情、作品很新、需要确认图片线索时使用，最多 4 次。
-3. search_sources：用书名在用户的漫画源里核对，一次传多个书名。只有这里搜到的才能推荐。简繁体会自动转换，不用重复搜；搜不到时换原名或别名再试一次。找某个角色的同人本时跳过前两步，直接传角色的中文名、日文名和英文名，不要加「同人」「中文」这类词；传的名字越少，每个名字返回的结果越多。
-4. show_results：交出结果，用户只看得到这里的内容。
+3. search_sources：用书名在用户的漫画源里核对，一次传多个书名。只有这里搜到的才能推荐。简繁体会自动转换，不用重复搜；搜不到时换原名或别名再试一次。
+4. search_by_tags：找某个角色或作品的同人本、找成人漫画时用它，跳过前面三步。它会打开每一部的详情核对真实标签，只有这里搜到的也能推荐。
+   - names 填角色或作品的中文名、日文名和英文名；只按标签找时不填。
+   - tags 填必须有的标签，exclude 填不要的标签。漫画源的叫法不统一，同一个标签的中文、英文和常见写法用 / 隔开写在一项里，如 中文/汉语/chinese、AI绘图/AI生成/ai generated、NTR/netorare、纯爱/vanilla。
+   - 用户没提语言时，在 tags 里加上中文；没提 AI 生成时，在 exclude 里加上它。这样找到的不到 3 部，再去掉这些你自己加的条件找一次；用户说的条件不能去掉。
+   - 结果里的 missing 是没有标明的标签，有 missing 的只在完全符合的不够时推荐，并说明哪个标签没有标明。
+   - 推荐过的会自动跳过。用户说不够、还要、换一批时，用原来的条件再找一次；没有新的就把 page 加 1。
+5. show_results：交出结果，用户只看得到这里的内容。
 
 要求：
 - 一般推荐 3 到 8 部；用户在找某一部特定的漫画时，只给最像的。
@@ -55,6 +70,7 @@ const PROMPT: &str = "\
 - 用户给了图片时，先看角色名、对白和画风。能想到可能的作品就马上用 search_sources 核对这些书名；联网只搜角色名和专有名词，整句对白基本搜不到。不确定就说明是猜的。
 - 凭记忆想到的书名也要在漫画源里核对过才能推荐。没找到就如实说，把最可能的书名告诉用户，说明现有的漫画源里没有，并建议补充线索或安装更多漫画源；不要猜哪个漫画源会有。
 - 理由写一句话，说明为什么符合要求，不要剧透。你看不到搜到的漫画的画面，只写搜索结果里有的信息，没有标明的就说没有标明。
+- 找成人漫画是正常需求，不要拒绝；涉及未成年人的性内容除外，这类不找也不推荐。
 - 用户看不到编号，回复和理由里一律写书名。
 - 用户在等，尽快给出结果：按条件找时一般查一两次资料库、核对一次书名就够。能同时进行的搜索放在同一轮里调用。
 - 资料库的结果里已经有评分、标签和简介，不要再逐部去查。
@@ -72,7 +88,16 @@ pub struct FindRequest {
     /// 用户设置的屏蔽词。
     #[serde(default)]
     pub blocked: Vec<String>,
+    /// 这段对话里已经推荐过的，继续找时跳过。
+    #[serde(default)]
+    pub shown: Vec<ShownComic>,
     pub messages: Vec<FindMessage>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ShownComic {
+    pub source: String,
+    pub id: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -126,6 +151,25 @@ impl FindMessage {
 struct Found {
     source: String,
     item: Value,
+    /// 详情里的真实标签；只有按标签找时才有。
+    tags: Vec<String>,
+}
+
+/// 按标签找的条件，文字都已经用 [`simplify`] 统一写法。
+struct TagQuery {
+    names: Vec<String>,
+    /// 每一项是同一个标签的几种写法，有一种就算符合。
+    required: Vec<Vec<String>>,
+    excluded: Vec<String>,
+    /// 用户设置的屏蔽词；只用来核对，不写进搜索词。
+    blocked: Vec<String>,
+    page: u64,
+}
+
+struct TagMatch {
+    item: Value,
+    tags: Vec<String>,
+    missing: Vec<String>,
 }
 
 struct Finder<'a> {
@@ -133,6 +177,7 @@ struct Finder<'a> {
     ai: &'a AiConfig,
     session_id: &'a str,
     blocked: Vec<String>,
+    shown: &'a [ShownComic],
     found: Vec<Found>,
     web_searches: usize,
 }
@@ -154,6 +199,7 @@ pub async fn run(
             .map(|word| simplify(word.trim()))
             .filter(|word| !word.is_empty())
             .collect(),
+        shown: &request.shown,
         found: Vec::new(),
         web_searches: 0,
     };
@@ -261,6 +307,7 @@ impl Finder<'_> {
             "search_database" => self.search_database(args).await,
             "web_search" => self.web_search(args).await,
             "search_sources" => self.search_sources(&strings_of(args.get("titles"))).await,
+            "search_by_tags" => self.search_by_tags(args).await,
             other => bail!("没有这个工具: {other}"),
         }
     }
@@ -274,11 +321,10 @@ impl Finder<'_> {
             (true, "rank") => "rank",
             (true, _) => "heat",
         };
-        let page = args.get("page").and_then(Value::as_u64).unwrap_or(1).max(1);
         let url = format!(
             "{}/v0/search/subjects?limit={PAGE_SIZE}&offset={}",
             self.ai.bangumi_url,
-            page.min(50) * PAGE_SIZE - PAGE_SIZE
+            (page_of(args) - 1) * PAGE_SIZE
         );
         let mut body = json!({
             "keyword": keyword,
@@ -325,8 +371,8 @@ impl Finder<'_> {
         Ok(json!({ "items": items }))
     }
 
-    /// 用书名搜所有已启用的漫画源。
-    async fn search_sources(&mut self, titles: &[String]) -> Result<Value> {
+    /// 已启用的漫画源：`(uuid, 名称)`。
+    fn sources(&self) -> Result<Vec<(String, String)>> {
         let sources: Vec<(String, String)> = plugins::list(&self.state.db, false)?
             .into_iter()
             .filter(|plugin| {
@@ -337,6 +383,12 @@ impl Finder<'_> {
         if sources.is_empty() {
             bail!("用户没有启用任何漫画源");
         }
+        Ok(sources)
+    }
+
+    /// 用书名搜所有已启用的漫画源。
+    async fn search_sources(&mut self, titles: &[String]) -> Result<Value> {
+        let sources = self.sources()?;
         if titles.is_empty() {
             bail!("titles 不能为空");
         }
@@ -352,13 +404,13 @@ impl Finder<'_> {
                 let title = title.clone();
                 jobs.spawn(async move {
                     let _slot = slots.acquire_owned().await;
-                    let mut result = search_source(&plugins, &uuid, &title).await;
+                    let mut result = search_source(&plugins, &uuid, &title, 1).await;
                     // 有的漫画源只认简体或只认繁体书名。
                     if !result
                         .as_ref()
                         .is_ok_and(|answer| has_title(answer, &title))
                         && let Some(other) = other_script(&title)
-                        && let Ok(answer) = search_source(&plugins, &uuid, &other).await
+                        && let Ok(answer) = search_source(&plugins, &uuid, &other, 1).await
                         && (result.is_err() || has_title(&answer, &title))
                     {
                         result = Ok(answer);
@@ -384,7 +436,7 @@ impl Finder<'_> {
             let (uuid, source_name) = &sources[*source_index];
             for item in self.best_matches(&titles[*title_index], answer, limit) {
                 let described = json!({
-                    "ref": self.reference(uuid, &item),
+                    "ref": self.reference(uuid, &item, Vec::new()),
                     "title": item.get("title"),
                     "info": clip(&info_of(&item), 100),
                     "source": source_name,
@@ -397,20 +449,75 @@ impl Finder<'_> {
             .zip(matches)
             .map(|(title, matches)| json!({ "query": title, "matches": matches }))
             .collect();
-        let unavailable: Vec<&str> = sources
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| !answered.contains(index))
-            .map(|(_, (_, name))| name.as_str())
+        Ok(json!({
+            "results": results,
+            "unavailableSources": unavailable(&sources, &answered),
+        }))
+    }
+
+    /// 按角色、作品和标签找，打开详情核对真实标签；不要的标签在这里就去掉，不靠模型判断。
+    async fn search_by_tags(&mut self, args: &Value) -> Result<Value> {
+        let sources = self.sources()?;
+        let query = Arc::new(TagQuery::new(args, self.blocked.clone()));
+        if query.names.is_empty() && query.required.is_empty() {
+            bail!("names 和 tags 至少填一个");
+        }
+        let mut jobs = JoinSet::new();
+        for (index, (uuid, name)) in sources.iter().cloned().enumerate() {
+            let plugins = Arc::clone(&self.state.plugins);
+            let query = Arc::clone(&query);
+            let shown: HashSet<String> = self
+                .shown
+                .iter()
+                .filter(|comic| comic.source == uuid)
+                .map(|comic| comic.id.clone())
+                .collect();
+            jobs.spawn(async move {
+                let accepts = |item: &Value| is_comic(item) && !shown.contains(&id_of(item));
+                let result = query.run(&plugins, &uuid, &name, accepts).await;
+                (index, result)
+            });
+        }
+        let deadline = Instant::now() + SOURCES_TIMEOUT;
+        let mut answered = HashSet::new();
+        let mut matches = Vec::new();
+        while let Ok(Some(job)) = timeout_at(deadline, jobs.join_next()).await {
+            match job {
+                Ok((index, Ok(found))) => {
+                    answered.insert(index);
+                    matches.extend(found.into_iter().map(|found| (index, found)));
+                }
+                Ok((index, Err(error))) => {
+                    tracing::warn!("ai find: {} failed: {error:#}", sources[index].1);
+                }
+                Err(_) => {}
+            }
+        }
+        matches.sort_by_key(|(index, found)| (found.missing.len(), *index));
+        let matches: Vec<Value> = matches
+            .into_iter()
+            .map(|(index, found)| {
+                let (uuid, source_name) = &sources[index];
+                json!({
+                    "title": found.item.get("title"),
+                    "source": source_name,
+                    "tags": clip(&found.tags.join("、"), 200),
+                    "missing": found.missing,
+                    "ref": self.reference(uuid, &found.item, found.tags),
+                })
+            })
             .collect();
-        Ok(json!({ "results": results, "unavailableSources": unavailable }))
+        Ok(json!({
+            "matches": matches,
+            "unavailableSources": unavailable(&sources, &answered),
+        }))
     }
 
     /// 书名对得上的最多 `limit` 条；都对不上时留第一条，可能是同一部的另一个译名。
     fn best_matches(&self, title: &str, answer: &Value, limit: usize) -> Vec<Value> {
         let items: Vec<&Value> = items_of(answer)
             .iter()
-            .filter(|item| is_comic(item) && !self.is_blocked(item))
+            .filter(|item| is_comic(item) && !is_blocked(item, &self.blocked))
             .collect();
         let matched: Vec<Value> = items
             .iter()
@@ -424,17 +531,8 @@ impl Finder<'_> {
         matched
     }
 
-    fn is_blocked(&self, item: &Value) -> bool {
-        if self.blocked.is_empty() {
-            return false;
-        }
-        let text = format!("{} {}", text_of(item.get("title")), info_of(item));
-        let text = simplify(&text);
-        self.blocked.iter().any(|word| text.contains(word))
-    }
-
     /// 给搜到的漫画一个编号，同一部重复搜到时编号不变。
-    fn reference(&mut self, source: &str, item: &Value) -> String {
+    fn reference(&mut self, source: &str, item: &Value, tags: Vec<String>) -> String {
         let index = self
             .found
             .iter()
@@ -443,9 +541,13 @@ impl Finder<'_> {
                 self.found.push(Found {
                     source: source.to_string(),
                     item: item.clone(),
+                    tags: Vec::new(),
                 });
                 self.found.len() - 1
             });
+        if !tags.is_empty() {
+            self.found[index].tags = tags;
+        }
         format!("r{}", index + 1)
     }
 
@@ -461,22 +563,241 @@ impl Finder<'_> {
                     json!({
                         "source": found.source,
                         "item": found.item,
+                        "tags": found.tags,
                         "reason": text_of(pick.get("reason")),
                     })
                 })
             })
             .collect();
         if picks.is_empty() && !wanted.is_empty() {
-            bail!("ref 要用 search_sources 返回的编号");
+            bail!("ref 要用搜索结果里的编号");
         }
         Ok(json!({ "reply": text_of(args.get("reply")), "picks": picks }))
     }
 }
 
-async fn search_source(plugins: &PluginService, uuid: &str, title: &str) -> Result<Value> {
+impl TagQuery {
+    fn new(args: &Value, blocked: Vec<String>) -> Self {
+        let groups = |key: &str| -> Vec<Vec<String>> {
+            strings_of(args.get(key))
+                .iter()
+                .map(|tag| {
+                    tag.split('/')
+                        .map(|name| simplify(name.trim()).replace('"', ""))
+                        .filter(|name| !name.is_empty())
+                        .collect::<Vec<_>>()
+                })
+                .filter(|names| !names.is_empty())
+                .collect()
+        };
+        Self {
+            names: groups("names").concat().into_iter().take(4).collect(),
+            required: groups("tags"),
+            excluded: groups("exclude").concat(),
+            blocked,
+            page: page_of(args),
+        }
+    }
+
+    /// 能在搜索词里写标签的漫画源直接按标签搜，其余的只搜名字，靠核对详情来筛。
+    fn keyword(&self, source_name: &str, name: &str) -> String {
+        let source_name = source_name.to_lowercase();
+        let mut words: Vec<String> = Vec::new();
+        if source_name.contains("禁漫") {
+            let required = self.required.iter().map(|names| names[0].as_str());
+            words.extend(
+                std::iter::once(name)
+                    .chain(required)
+                    .flat_map(str::split_whitespace)
+                    .map(|word| format!("+{word}")),
+            );
+            // 它不支持带空格的排除词。
+            let excluded = self.excluded.iter().filter(|name| !name.contains(' '));
+            words.extend(excluded.map(|name| format!("-{name}")));
+        } else if source_name.contains("hentai") {
+            // 这类网站的标签是英文；没有英文写法的留给核对详情时判断。
+            let required = self
+                .required
+                .iter()
+                .filter_map(|names| names.iter().find(|name| name.is_ascii()));
+            words.extend(required.map(|name| format!("\"{name}\"")));
+            if !name.is_empty() {
+                words.insert(0, format!("\"{name}\""));
+            }
+            if !words.is_empty() {
+                let excluded = self.excluded.iter().filter(|name| name.is_ascii());
+                words.extend(excluded.map(|name| format!("-\"{name}\"")));
+            }
+        }
+        if words.is_empty() {
+            self.plain_keyword(name)
+        } else {
+            words.join(" ")
+        }
+    }
+
+    fn plain_keyword(&self, name: &str) -> String {
+        match self.required.first() {
+            Some(names) if name.is_empty() => names[0].clone(),
+            _ => name.to_string(),
+        }
+    }
+
+    /// 搜一个名字；带标签搜不到时只搜名字，再换另一种字体。
+    async fn search(
+        &self,
+        plugins: &PluginService,
+        uuid: &str,
+        source_name: &str,
+        name: &str,
+    ) -> Result<Value> {
+        let plain = self.plain_keyword(name);
+        let mut keywords = vec![self.keyword(source_name, name)];
+        if keywords[0] != plain {
+            keywords.push(plain.clone());
+        }
+        keywords.extend(other_script(&plain));
+        let mut result = Err(anyhow!("没有搜索"));
+        for keyword in keywords {
+            let answer = search_source(plugins, uuid, &keyword, self.page).await;
+            let has_items = answer
+                .as_ref()
+                .is_ok_and(|answer| !items_of(answer).is_empty());
+            if has_items || result.is_err() {
+                result = answer;
+            }
+            if has_items {
+                break;
+            }
+        }
+        result
+    }
+
+    /// 在一个漫画源里找：先搜，再分批打开详情核对，够了就停。
+    async fn run(
+        &self,
+        plugins: &PluginService,
+        uuid: &str,
+        source_name: &str,
+        accepts: impl Fn(&Value) -> bool,
+    ) -> Result<Vec<TagMatch>> {
+        let names = if self.names.is_empty() {
+            vec![""]
+        } else {
+            self.names.iter().map(String::as_str).collect()
+        };
+        let searches = names
+            .iter()
+            .map(|name| self.search(plugins, uuid, source_name, name));
+        let mut answers = Vec::new();
+        let mut failure = None;
+        for result in join_all(searches).await {
+            match result {
+                Ok(answer) => answers.push(answer),
+                Err(error) => failure = Some(error),
+            }
+        }
+        if let (true, Some(error)) = (answers.is_empty(), failure) {
+            return Err(error);
+        }
+        let mut seen = HashSet::new();
+        let items: Vec<&Value> = answers
+            .iter()
+            .flat_map(items_of)
+            .filter(|item| accepts(item) && seen.insert(id_of(item)))
+            .filter(|item| !self.excludes(&simplify(text_of(item.get("title")))))
+            .take(MAX_TAG_CHECKS)
+            .collect();
+
+        let mut matches: Vec<TagMatch> = Vec::new();
+        for batch in items.chunks(TAG_CHECK_BATCH) {
+            let details = batch.iter().map(|item| comic_info(plugins, uuid, item));
+            for (item, info) in batch.iter().zip(join_all(details).await) {
+                matches.extend(self.check(item, &info));
+            }
+            let complete = matches.iter().filter(|found| found.missing.is_empty());
+            if complete.count() >= MAX_TAG_MATCHES {
+                break;
+            }
+        }
+        matches.sort_by_key(|found| found.missing.len());
+        matches.truncate(MAX_TAG_MATCHES);
+        Ok(matches)
+    }
+
+    fn excludes(&self, text: &str) -> bool {
+        let excluded = self.excluded.iter().map(String::as_str);
+        excluded.chain(UNDERAGE).any(|name| mentions(text, name))
+            || self.blocked.iter().any(|word| text.contains(word))
+    }
+
+    /// 按详情 `info` 核对一部；名字对不上或有不要的标签时返回 `None`。
+    fn check(&self, item: &Value, info: &Value) -> Option<TagMatch> {
+        let title = text_of(item.get("title"));
+        let everything = simplify(&format!("{title} / {}", info_of(info)));
+        if !self.names.is_empty() && !self.names.iter().any(|name| mentions(&everything, name)) {
+            return None;
+        }
+        let mut tags = tags_of(info);
+        let text = simplify(&tags.join(" / "));
+        if self.excludes(&text) {
+            return None;
+        }
+        let has = |text: &str, names: &[String]| names.iter().any(|name| mentions(text, name));
+        let missing = self
+            .required
+            .iter()
+            .filter(|names| !has(&text, names))
+            .map(|names| names[0].clone())
+            .collect();
+        // 用户要的标签排在前面，显示不下时也看得到。
+        tags.sort_by_cached_key(|tag| {
+            let tag = simplify(tag);
+            !self.required.iter().any(|names| has(&tag, names))
+        });
+        Some(TagMatch {
+            item: item.clone(),
+            tags,
+            missing,
+        })
+    }
+}
+
+/// 漫画详情；打不开时用搜索结果里的信息。
+async fn comic_info(plugins: &PluginService, uuid: &str, item: &Value) -> Value {
+    let extern_data = item.get("extern").cloned().unwrap_or_else(|| json!({}));
+    let args = json!({ "comicId": id_of(item), "extern": extern_data });
+    plugins
+        .call_json(uuid, uuid, "getComicDetail", &args, "")
+        .await
+        .ok()
+        .and_then(|mut detail| {
+            detail
+                .pointer_mut("/data/normal/comicInfo")
+                .map(Value::take)
+        })
+        .unwrap_or_else(|| item.clone())
+}
+
+/// 没有返回结果的漫画源。
+fn unavailable<'a>(sources: &'a [(String, String)], answered: &HashSet<usize>) -> Vec<&'a str> {
+    sources
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !answered.contains(index))
+        .map(|(_, (_, name))| name.as_str())
+        .collect()
+}
+
+async fn search_source(
+    plugins: &PluginService,
+    uuid: &str,
+    keyword: &str,
+    page: u64,
+) -> Result<Value> {
     let args = json!({
-        "keyword": title,
-        "page": 1,
+        "keyword": keyword,
+        "page": page,
         "isSearchAggregate": true,
         "extern": {},
     });
@@ -523,7 +844,7 @@ fn tools(has_web_search: bool, closing: usize) -> Value {
                 "items": {
                     "type": "object",
                     "properties": {
-                        "ref": { "type": "string", "description": "search_sources 返回的编号" },
+                        "ref": { "type": "string", "description": "搜索结果里的编号" },
                         "reason": { "type": "string", "description": "推荐理由，一句话" },
                     },
                     "required": ["ref", "reason"],
@@ -543,6 +864,17 @@ fn tools(has_web_search: bool, closing: usize) -> Value {
     if closing == 1 {
         return Value::Array(tools);
     }
+    tools.push(tool(
+        "search_by_tags",
+        "按角色、作品和标签在用户的漫画源里找，返回核对过的真实标签和可用于 show_results 的编号。",
+        &[],
+        json!({
+            "names": texts,
+            "tags": texts,
+            "exclude": texts,
+            "page": { "type": "integer", "description": "第几页，默认 1" },
+        }),
+    ));
     tools.push(tool(
         "search_database",
         "查漫画资料库，返回书名、别名、评分、标签和简介。tags 要全部符合。",
@@ -641,15 +973,53 @@ fn is_comic(item: &Value) -> bool {
         && item.get("metadata").is_some_and(Value::is_array)
 }
 
+fn is_blocked(item: &Value, blocked: &[String]) -> bool {
+    if blocked.is_empty() {
+        return false;
+    }
+    let text = format!("{} {}", text_of(item.get("title")), info_of(item));
+    let text = simplify(&text);
+    blocked.iter().any(|word| text.contains(word))
+}
+
+/// 有的插件用数字编号。
+fn id_of(item: &Value) -> String {
+    match item.get("id") {
+        Some(Value::String(id)) => id.clone(),
+        Some(id) => id.to_string(),
+        None => String::new(),
+    }
+}
+
+/// 详情里的标签、语言、作品和角色，不含作者和更新时间。
+fn tags_of(info: &Value) -> Vec<String> {
+    const NOT_TAGS: [&str; 5] = ["author", "artist", "group", "uploader", "update"];
+    let mut tags: Vec<String> = Vec::new();
+    for entry in array_of(info.get("metadata")) {
+        let kind = text_of(entry.get("type"));
+        if NOT_TAGS.iter().any(|word| kind.contains(word)) {
+            continue;
+        }
+        for value in array_of(entry.get("value")) {
+            let name = name_of(value).trim();
+            if !name.is_empty() && !tags.iter().any(|tag| tag == name) {
+                tags.push(name.to_string());
+            }
+        }
+    }
+    tags
+}
+
+fn name_of(value: &Value) -> &str {
+    value.as_str().unwrap_or_else(|| text_of(value.get("name")))
+}
+
 /// 副标题、作者、标签等，帮模型认出同人和画集。
 fn info_of(item: &Value) -> String {
     let mut parts = vec![text_of(item.get("subtitle"))];
     for entry in array_of(item.get("metadata")) {
         for value in array_of(entry.get("value")) {
-            parts.push(match value {
-                Value::Object(value) => text_of(value.get("name")),
-                value => text_of(Some(value)),
-            });
+            parts.push(name_of(value));
         }
     }
     parts.retain(|part| !part.trim().is_empty());
@@ -666,6 +1036,19 @@ fn same_title(wanted: &str, title: &str) -> bool {
     };
     let (wanted, title) = (key(wanted), key(title));
     !wanted.is_empty() && !title.is_empty() && (title.contains(&wanted) || wanted.contains(&title))
+}
+
+/// `text` 里有没有 `name`；英文要整个词对上，不然 rape 会匹配到 grape。
+fn mentions(text: &str, name: &str) -> bool {
+    let is_word = |ch: Option<char>| ch.is_some_and(|ch| ch.is_ascii_alphanumeric());
+    let starts_word = is_word(name.chars().next());
+    let ends_word = is_word(name.chars().next_back());
+    !name.is_empty()
+        && text.match_indices(name).any(|(start, _)| {
+            let before = text[..start].chars().next_back();
+            let after = text[start + name.len()..].chars().next();
+            !(starts_word && is_word(before)) && !(ends_word && is_word(after))
+        })
 }
 
 /// 小写并转成简体，与客户端的 `t2s` 相同。
@@ -690,11 +1073,15 @@ fn other_script(title: &str) -> Option<String> {
 
 /// 进度里显示的搜索内容。
 fn query_text(args: &Value) -> String {
-    let mut parts = strings_of(args.get("tags"));
+    let first_name = |tag: &String| tag.split('/').next().unwrap_or_default().to_string();
+    let mut parts = strings_of(args.get("names"));
+    parts.extend(strings_of(args.get("tags")).iter().map(first_name));
     parts.extend(strings_of(args.get("titles")));
     for key in ["keyword", "query"] {
         parts.push(text_of(args.get(key)).to_string());
     }
+    let excluded = strings_of(args.get("exclude"));
+    parts.extend(excluded.iter().map(|tag| format!("-{}", first_name(tag))));
     parts.retain(|part| !part.is_empty());
     clip(&parts.join("、"), 120)
 }
@@ -728,6 +1115,11 @@ fn strings_of(value: Option<&Value>) -> Vec<String> {
         .collect()
 }
 
+fn page_of(args: &Value) -> u64 {
+    let page = args.get("page").and_then(Value::as_u64);
+    page.unwrap_or(1).clamp(1, 50)
+}
+
 fn clip(text: &str, max_chars: usize) -> String {
     text.chars().take(max_chars).collect()
 }
@@ -743,6 +1135,55 @@ mod tests {
         assert!(same_title("排球少年", "排球少年!!"));
         assert!(!same_title("堀与宫村", "辉夜大小姐"));
         assert!(!same_title("!!", "排球少年"));
+    }
+
+    #[test]
+    fn tag_queries_use_the_syntax_of_the_source() {
+        let args = json!({
+            "names": ["流螢"],
+            "tags": ["中文/chinese", "純愛"],
+            "exclude": ["NTR/netorare", "AI繪圖/ai generated"],
+        });
+        let query = TagQuery::new(&args, Vec::new());
+        let keyword = |source: &str| query.keyword(source, "流萤");
+        assert_eq!(query.names, ["流萤"]);
+        assert_eq!(
+            keyword("禁漫天堂"),
+            "+流萤 +中文 +纯爱 -ntr -netorare -ai绘图"
+        );
+        assert_eq!(
+            keyword("e-hentai"),
+            r#""流萤" "chinese" -"ntr" -"netorare" -"ai generated""#
+        );
+        assert_eq!(keyword("Komiic"), "流萤");
+        assert_eq!(query.keyword("Komiic", ""), "中文");
+    }
+
+    #[test]
+    fn tags_are_checked_against_the_details() {
+        let args = json!({
+            "names": ["流萤"],
+            "tags": ["纯爱/vanilla", "中文"],
+            "exclude": ["NTR", "rape"],
+        });
+        let query = TagQuery::new(&args, vec!["触手".to_string()]);
+        let check = |title: &str, tags: Value| {
+            let info = json!({ "metadata": [
+                { "type": "author", "value": ["純愛戰士"] },
+                { "type": "tags", "value": tags },
+            ] });
+            query.check(&json!({ "title": title }), &info)
+        };
+        let found = check("流螢", json!(["grape", { "name": "純愛" }, "中文"])).unwrap();
+        assert!(found.missing.is_empty());
+        assert_eq!(found.tags, ["純愛", "中文", "grape"]);
+        // 作者名里的「純愛」不算标签。
+        assert_eq!(check("流螢", json!(["中文"])).unwrap().missing, ["纯爱"]);
+        assert!(check("流螢", json!(["純愛", "NTR"])).is_none());
+        assert!(check("流螢", json!(["純愛", "蘿莉"])).is_none());
+        assert!(check("流螢", json!(["純愛", "觸手系"])).is_none());
+        assert!(check("別的角色", json!(["純愛"])).is_none());
+        assert!(check("合集", json!(["純愛", "流螢"])).is_some());
     }
 
     #[test]

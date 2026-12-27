@@ -23,6 +23,7 @@ const _result = {
       {
         'source': 'plugin-a',
         'reason': '轻松的校园恋爱',
+        'tags': ['中文', '純愛'],
         'item': {
           'id': 42,
           'title': '堀與宮村',
@@ -43,11 +44,15 @@ void main() {
     expect(first.picks.single.comic.id, '42');
     expect(first.picks.single.comic.from, 'plugin-a');
     expect(first.picks.single.reason, '轻松的校园恋爱');
+    expect(first.picks.single.tags, ['中文', '純愛']);
 
     final failed = AiFindTurn(text: '失败的')
       ..apply({'type': 'error', 'message': 'HTTP 401'});
     final image = Uint8List.fromList([0x89, 0x50]);
     final next = AiFindTurn(text: '更搞笑一点', image: image);
+    expect(aiFindShown([first, failed, next], next), [
+      {'source': 'plugin-a', 'id': '42'},
+    ]);
     expect(aiFindMessages([first, failed, next], next), [
       {'role': 'user', 'text': '校园恋爱'},
       {'role': 'assistant', 'text': '找到一部\n《堀與宮村》'},
@@ -135,5 +140,25 @@ void main() {
     await settle();
     expect(cancelled, 1);
     expect(find.text(t.aiFind.stopped), findsOneWidget);
+
+    await tester.tap(find.text(t.common.retry));
+    await settle();
+    push(_result);
+    unawaited(connections.last.close());
+    await settle();
+    expect(find.text('中文 · 純愛'), findsOneWidget);
+    await tester.ensureVisible(find.text(t.aiFind.more));
+    await tester.tap(find.text(t.aiFind.more));
+    await settle();
+    expect(bodies.last['shown'], [
+      {'source': 'plugin-a', 'id': '42'},
+    ]);
+    expect((bodies.last['messages'] as List).last, {
+      'role': 'user',
+      'text': t.aiFind.more,
+    });
+    expect(find.text(t.aiFind.more), findsOneWidget);
+    await tester.tap(find.byTooltip(t.aiFind.stop));
+    await settle();
   });
 }

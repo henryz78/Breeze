@@ -11,10 +11,17 @@ bool aiFindAvailable = false;
 
 /// 推荐的一部漫画。
 class AiFindPick {
-  const AiFindPick({required this.comic, required this.reason});
+  const AiFindPick({
+    required this.comic,
+    required this.reason,
+    this.tags = const [],
+  });
 
   final ComicSimplifyEntryInfo comic;
   final String reason;
+
+  /// 漫画源里的真实标签；只有按标签找时才有。
+  final List<String> tags;
 }
 
 /// 一问一答。
@@ -54,6 +61,7 @@ class AiFindTurn {
                 '${pick['source']}',
               ).toSimplifyEntryInfo(),
               reason: '${pick['reason']}',
+              tags: [for (final tag in asJsonList(pick['tags'])) '$tag'],
             ),
         ];
         reply = '${result['reply']}';
@@ -88,6 +96,16 @@ List<Map<String, dynamic>> aiFindMessages(
     question(current),
   ];
 }
+
+/// [current] 之前已经推荐过的漫画，继续找时服务器会跳过。
+List<Map<String, String>> aiFindShown(
+  List<AiFindTurn> turns,
+  AiFindTurn current,
+) => [
+  for (final turn in turns.takeWhile((turn) => turn != current))
+    for (final pick in turn.picks)
+      {'source': pick.comic.from, 'id': pick.comic.id},
+];
 
 /// 看文件开头判断格式：浏览器给的类型可能为空，后缀也可能是错的。
 String _imageType(Uint8List bytes) => switch (bytes.firstOrNull) {

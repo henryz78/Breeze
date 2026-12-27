@@ -1425,6 +1425,8 @@
     "stepDatabase": "查资料库：$query",
     "stepWeb": "联网搜索：$query",
     "stepSources": "在漫画源里找：$query",
+    "stepTags": "按标签找：$query",
+    "more": "再来几部",
     "failed": "没有完成查找",
     "stopped": "已停止",
     "disconnected": "连接中断了",

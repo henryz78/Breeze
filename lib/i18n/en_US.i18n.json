@@ -1424,6 +1424,8 @@
     "stepDatabase": "Manga database: $query",
     "stepWeb": "Web search: $query",
     "stepSources": "Your sources: $query",
+    "stepTags": "By tags: $query",
+    "more": "Show me more",
     "failed": "The search did not finish",
     "stopped": "Stopped",
     "disconnected": "The connection was lost",

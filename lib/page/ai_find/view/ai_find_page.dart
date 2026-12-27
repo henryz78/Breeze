@@ -77,6 +77,12 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
     unawaited(_run(turn));
   }
 
+  void _more() {
+    final turn = AiFindTurn(text: t.aiFind.more);
+    _turns.add(turn);
+    unawaited(_run(turn));
+  }
+
   Future<void> _run(AiFindTurn turn) async {
     setState(() {
       turn.restart();
@@ -88,6 +94,7 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
         'sessionId': _sessionId,
         'today': DateTime.now().toIso8601String().substring(0, 10),
         'blocked': globalSetting.maskedKeywords,
+        'shown': aiFindShown(_turns, turn),
         'messages': aiFindMessages(_turns, turn),
       });
       // 等待期间可能已经停止或离开。
@@ -166,6 +173,9 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
                           turn: turn,
                           onRetry: turn == _turns.last && _current == null
                               ? () => _run(turn)
+                              : null,
+                          onMore: turn == _turns.last && _current == null
+                              ? _more
                               : null,
                         ),
                     ],
@@ -286,10 +296,11 @@ class _InstallSourcesButton extends StatelessWidget {
 }
 
 class _TurnView extends StatelessWidget {
-  const _TurnView({super.key, required this.turn, this.onRetry});
+  const _TurnView({super.key, required this.turn, this.onRetry, this.onMore});
 
   final AiFindTurn turn;
   final VoidCallback? onRetry;
+  final VoidCallback? onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -368,7 +379,11 @@ class _TurnView extends StatelessWidget {
           // 闲聊或反问时没有查过漫画源，不提示。
           if (turn.reply != null &&
               turn.picks.isEmpty &&
-              turn.steps.any((step) => step.tool == 'search_sources'))
+              turn.steps.any(
+                (step) =>
+                    step.tool == 'search_sources' ||
+                    step.tool == 'search_by_tags',
+              ))
             const Align(
               alignment: Alignment.centerLeft,
               child: Padding(
@@ -377,6 +392,18 @@ class _TurnView extends StatelessWidget {
               ),
             ),
           for (final pick in turn.picks) _PickView(pick: pick),
+          if (onMore != null && turn.picks.isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: CalmButton(
+                  label: t.aiFind.more,
+                  variant: CalmButtonVariant.tonal,
+                  onPressed: onMore,
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -386,6 +413,7 @@ class _TurnView extends StatelessWidget {
     'search_database' => t.aiFind.stepDatabase(query: query),
     'web_search' => t.aiFind.stepWeb(query: query),
     'search_sources' => t.aiFind.stepSources(query: query),
+    'search_by_tags' => t.aiFind.stepTags(query: query),
     _ => query,
   };
 }
@@ -425,6 +453,16 @@ class _PickView extends ConsumerWidget {
                 ),
               ),
             ),
+            if (pick.tags.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
+                child: Text(
+                  pick.tags.join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: m.label, color: c.text2),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(6, 2, 6, 0),
               child: Text(
