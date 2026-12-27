@@ -342,6 +342,30 @@ async fn uses_the_taste_and_remembers_preferences() {
 }
 
 #[tokio::test]
+async fn hands_back_picks_with_unwanted_tags() {
+    let finish = |id: &str, avoid: Value, picks: Value| {
+        let args = json!({ "reply": "结果", "avoid": avoid, "picks": picks });
+        json!({ "tool_calls": [call(id, "show_results", args)] })
+    };
+    let picks = json!([{ "ref": "r1", "reason": "其实不算校园" }]);
+    let (state, requests) = state_with_replies(vec![
+        json!({ "tool_calls": [call("a", "search_sources", json!({ "titles": ["堀与宫村"] }))] }),
+        finish("b", json!(["校園/school"]), picks.clone()),
+        // 重新提交时漏写了 avoid 也照样拦下。
+        finish("c", json!([]), picks),
+        finish("d", json!([]), json!([])),
+    ])
+    .await;
+    common::install_script(&state, "ai-source", SOURCE_SCRIPT).await;
+
+    let events = find(&state, ask("恋爱漫画，不要校园")).await;
+    assert_eq!(events.last().unwrap()["result"]["picks"], json!([]));
+    let requests = requests.lock().unwrap();
+    let messages = requests.last().unwrap().2["messages"].to_string();
+    assert_eq!(messages.matches("r1 标了用户不要的标签").count(), 2);
+}
+
+#[tokio::test]
 async fn sends_the_picture_and_wraps_up_in_time() {
     let search = json!({ "tool_calls": [call("a", "web_search", json!({ "query": "x" }))] });
     // 第一次查找：收尾时仍想搜索，最后一次机会才交结果；第二次查找：始终不交结果。

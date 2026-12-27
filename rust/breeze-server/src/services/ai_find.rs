@@ -232,6 +232,8 @@ struct Finder<'a> {
     found: Vec<Found>,
     /// 用户要找的是成人漫画或同人本。
     adult: bool,
+    /// 用户不要的标签。
+    avoid: Vec<String>,
     web_searches: usize,
 }
 
@@ -256,6 +258,7 @@ pub async fn run(
         read: Vec::new(),
         found: Vec::new(),
         adult: false,
+        avoid: Vec::new(),
         web_searches: 0,
     };
     let mut prompt = format!("{PROMPT}\n\n今天是 {}。", clip(&request.today, 10));
@@ -313,7 +316,7 @@ pub async fn run(
             let name = text_of(call.pointer("/function/name"));
             let args = arguments_of(call.pointer("/function/arguments"));
             let output = if name == "show_results" {
-                match finder.finish(&args).await {
+                match finder.finish(&args, closing == 0).await {
                     Ok(result) => return Ok(result),
                     Err(error) => Err(error),
                 }
@@ -610,7 +613,13 @@ impl Finder<'_> {
         format!("r{}", index + 1)
     }
 
-    async fn finish(&self, args: &Value) -> Result<Value> {
+    /// `can_retry`：还有机会让模型换掉不合要求的；没有机会时直接去掉。
+    async fn finish(&mut self, args: &Value, can_retry: bool) -> Result<Value> {
+        // 记住说过的，免得重新提交时漏掉。
+        for names in strings_of(args.get("avoid")) {
+            let names = names.split('/').map(|name| simplify(name.trim()));
+            self.avoid.extend(names);
+        }
         let wanted = array_of(args.get("picks"));
         let mut seen = HashSet::new();
         let chosen: Vec<(&Found, &Value)> = wanted
@@ -622,9 +631,24 @@ impl Finder<'_> {
             })
             .collect();
         let tags = join_all(chosen.iter().map(|(found, _)| self.real_tags(found))).await;
+        let avoided = |tags: &[String]| {
+            let text = simplify(&tags.join(" / "));
+            self.avoid.iter().any(|name| mentions(&text, name))
+        };
+        let refused: Vec<&str> = chosen
+            .iter()
+            .zip(&tags)
+            .filter(|(_, tags)| avoided(tags))
+            .map(|((_, pick), _)| text_of(pick.get("ref")))
+            .collect();
+        if can_retry && !refused.is_empty() {
+            let refused = refused.join("、");
+            bail!("{refused} 标了用户不要的标签，去掉或换掉后重新提交，不要替它们找理由");
+        }
         let picks: Vec<Value> = chosen
             .iter()
             .zip(tags)
+            .filter(|(_, tags)| !avoided(tags))
             .filter(|((found, _), tags)| {
                 let text = simplify(&tags.join(" / "));
                 let by_title = found.tags.is_empty();
@@ -979,9 +1003,14 @@ fn tools(has_web_search: bool, closing: usize) -> Value {
     let mut tools = vec![tool(
         "show_results",
         "交出最终结果并结束。没有找到时 picks 传空数组，在 reply 里说明。",
-        &["reply", "picks"],
+        &["reply", "avoid", "picks"],
         json!({
             "reply": { "type": "string", "description": "给用户的一两句话" },
+            "avoid": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "用户说了不要的题材或标签，几种叫法用 / 隔开，如 恐怖/惊悚；没说就传空数组",
+            },
             "remember": { "type": "string", "description": "要长期记住的喜好，一句话；没有就不填" },
             "picks": {
                 "type": "array",
