@@ -1376,7 +1376,10 @@ mod tests {
 
     #[test]
     fn short_comics_need_a_known_length() {
-        let short = |volumes: u64, eps: u64| is_short(&json!({ "volumes": volumes, "eps": eps }), 2);
+        let short = |volumes: u64, eps: u64| {
+            let subject = json!({ "volumes": volumes, "eps": eps });
+            is_short(&subject, 2)
+        };
         assert!(short(2, 90) && short(0, 1) && short(0, 20));
         assert!(!short(3, 1) && !short(0, 21) && !short(0, 0));
     }
