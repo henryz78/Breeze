@@ -1,4 +1,4 @@
-//! 「AI 找漫画」接口。
+//! 「AI 找漫画」与「值不值得看」接口。
 
 use std::convert::Infallible;
 
@@ -6,13 +6,15 @@ use axum::Json;
 use axum::extract::State;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_stream::StreamExt;
 use tokio_stream::wrappers::ReceiverStream;
 
+use crate::config::AiConfig;
 use crate::error::{ApiError, ApiResult};
 use crate::services::ai_find::{self, FindRequest};
+use crate::services::ai_review::{self, ReviewRequest};
 use crate::state::AppState;
 
 /// `POST /api/v1/ai/find`
@@ -22,12 +24,7 @@ pub async fn find(
     State(state): State<AppState>,
     Json(request): Json<FindRequest>,
 ) -> ApiResult<Response> {
-    let Some(ai) = state.config.ai.clone() else {
-        return Err(ApiError::bad_request_with(
-            "ai_not_configured",
-            "AI is not configured on this server",
-        ));
-    };
+    let ai = ai_config(&state)?;
     if !request.is_valid() {
         return Err(ApiError::bad_request("invalid messages"));
     }
@@ -55,4 +52,24 @@ pub async fn find(
         Sse::new(stream).keep_alive(KeepAlive::default()),
     )
         .into_response())
+}
+
+/// `POST /api/v1/ai/review`
+///
+/// 总结一部漫画值不值得看；请求断开时随之停止。
+pub async fn review(
+    State(state): State<AppState>,
+    Json(request): Json<ReviewRequest>,
+) -> ApiResult<Json<Value>> {
+    let ai = ai_config(&state)?;
+    let review = ai_review::run(&state, &ai, &request).await;
+    review
+        .map(Json)
+        .map_err(|error| ApiError::Upstream(format!("{error:#}")))
+}
+
+fn ai_config(state: &AppState) -> ApiResult<AiConfig> {
+    state.config.ai.clone().ok_or_else(|| {
+        ApiError::bad_request_with("ai_not_configured", "AI is not configured on this server")
+    })
 }

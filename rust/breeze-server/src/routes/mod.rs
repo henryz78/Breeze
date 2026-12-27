@@ -80,6 +80,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/plugins/inspect", post(plugin_proxy::inspect))
         // AI 找漫画
         .route("/api/v1/ai/find", post(ai::find))
+        .route("/api/v1/ai/review", post(ai::review))
         // 服务端存储统计与缓存清理
         .route("/api/v1/storage/stats", get(storage::stats))
         .route("/api/v1/storage/clear-cache", post(storage::clear_cache))

@@ -17,6 +17,7 @@ import 'package:zephyr/config/router/router.gr.dart' show ComicEditRoute;
 import 'package:zephyr/cubit/string_select.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
+import 'package:zephyr/page/ai_find/ai_find.dart';
 import 'package:zephyr/page/comic_edit/method/comic_edit_service.dart';
 import 'package:zephyr/page/comic_info/comic_info.dart';
 import 'package:zephyr/provider/comic_follow_provider.dart';
@@ -781,6 +782,18 @@ class _ComicInfoState extends ConsumerState<_ComicInfo>
                             _buildDivider(),
                             reveal(creatorCard),
                           ],
+                        ],
+                        if (aiFindAvailable &&
+                            !isLocalComicPluginId(widget.from)) ...[
+                          _buildDivider(),
+                          reveal(
+                            AiReviewCard(
+                              key: ValueKey('review:$comicKey'),
+                              from: widget.from,
+                              comicId: _comicId,
+                              extern: widget.extern,
+                            ),
+                          ),
                         ],
                       ],
                     ),

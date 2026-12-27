@@ -1,4 +1,4 @@
-//! 「AI 找漫画」：模型、资料库与联网搜索都用本地 mock。
+//! 「AI 找漫画」与「值不值得看」：模型、资料库与联网搜索都用本地 mock。
 
 mod common;
 
@@ -38,8 +38,12 @@ async fn answer(State(mock): State<Mock>, request: Request) -> Response {
         .push((path.clone(), key, body));
     match path.as_str() {
         "/v0/search/subjects" => {
-            Json(json!({ "total": 1, "data": [{ "name": "ホリミヤ", "name_cn": "堀与宫村" }] }))
-                .into_response()
+            let subject = json!({
+                "name": "ホリミヤ",
+                "name_cn": "堀与宫村",
+                "rating": { "score": 7.5, "total": 900 },
+            });
+            Json(json!({ "total": 1, "data": [subject] })).into_response()
         }
         // 联网搜索坏掉时不应中断查找。
         "/search" => (StatusCode::TOO_MANY_REQUESTS, "quota").into_response(),
@@ -323,4 +327,84 @@ async fn reports_provider_errors_and_missing_configuration() {
     assert_eq!(status["aiEnabled"], json!(false));
     let response = common::post(&router, FIND, ask("x")).await;
     assert_eq!(response.json()["error"]["reason"], "ai_not_configured");
+}
+
+const REVIEW_SOURCE_SCRIPT: &str = r#"
+const comment = (content, replies = []) => ({ content, author: { name: '某个用户' }, replies });
+module.exports = {
+  getInfo: async () => ({ name: 'Source', uuid: 'review-source', version: '1.0.0' }),
+  getComicDetail: async (args) => ({
+    data: { normal: {
+      comicInfo: {
+        title: args.comicId === 'fan' ? '堀與宮村 同人' : '堀與宮村',
+        description: '校园恋爱故事',
+        metadata: [{ type: 'tags', name: '标签', value: [{ name: '校园' }] }],
+      },
+      eps: [{}, {}],
+    } },
+  }),
+  getCommentFeed: async (args) => {
+    if (args.comicId === 'fan') throw new Error('no comments');
+    return { data: args.page === 1
+      ? { items: [comment('很甜', [comment('同意')]), comment('廣告')], paging: { hasReachedMax: false } }
+      : { items: [comment('很甜'), comment('后期注水')], paging: { hasReachedMax: true } } };
+  },
+};
+"#;
+
+#[tokio::test]
+async fn reviews_a_comic_from_its_details_and_comments() {
+    let review = json!({
+        "verdict": " 值得看 ",
+        "about": "校园恋爱",
+        "good": ["甜", "2", "3", "4"],
+        "bad": ["后期注水"],
+        "notes": [],
+    });
+    let reply = json!({ "tool_calls": [call("a", "show_review", review)] });
+    let replies = vec![reply.clone(), reply, json!({ "content": "不调用" })];
+    let (state, requests) = state_with_replies(replies).await;
+    common::install_script(&state, "review-source", REVIEW_SOURCE_SCRIPT).await;
+    let router = app(state);
+    let body = |id: &str| {
+        json!({
+            "sessionId": "session-1",
+            "source": "review-source",
+            "comicId": id,
+            "extern": { "a": 1 },
+            "language": "zh-CN",
+            "blocked": ["广告"],
+        })
+    };
+    const REVIEW: &str = "/api/v1/ai/review";
+
+    let response = common::post(&router, REVIEW, body("real")).await;
+    assert_eq!(response.status, StatusCode::OK, "{}", response.text());
+    let review = response.json();
+    assert_eq!(review["verdict"], "值得看");
+    assert_eq!(review["good"], json!(["甜", "2", "3"]));
+    assert_eq!(review["comments"], 3);
+    assert_eq!(review["score"], 7.5);
+
+    // 没有评论也能总结；书名不一样时不能用原作的评分。
+    let review = common::post(&router, REVIEW, body("fan")).await.json();
+    assert_eq!(review["comments"], 0, "{review}");
+    assert_eq!(review["score"], Value::Null);
+
+    let response = common::post(&router, REVIEW, body("real")).await;
+    assert_eq!(response.status, StatusCode::BAD_GATEWAY);
+
+    let requests = requests.lock().unwrap();
+    let chats = requests
+        .iter()
+        .filter(|(path, ..)| path == "/v1/chat/completions");
+    let facts: Vec<&str> = chats
+        .map(|(_, _, body)| body["messages"][1]["content"].as_str().unwrap())
+        .collect();
+    let first: Value = serde_json::from_str(facts[0]).unwrap();
+    assert_eq!(first["comments"], json!(["很甜", "同意", "后期注水"]));
+    assert_eq!(first["metadata"]["标签"], json!(["校园"]));
+    assert_eq!(first["bangumi"]["votes"], 900);
+    assert!(!facts[0].contains("某个用户"));
+    assert!(!facts[1].contains("bangumi"));
 }

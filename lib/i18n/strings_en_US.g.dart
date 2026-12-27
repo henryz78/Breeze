@@ -1696,6 +1696,17 @@ class _Translations$aiFind$en_US extends Translations$aiFind$zh_CN {
 	@override String source({required Object name}) => 'Source: ${name}';
 	@override String get noSources => 'No comic sources yet. Install one first to find comics you can read';
 	@override String get installSources => 'Install comic sources';
+	@override String get reviewTitle => 'Worth reading?';
+	@override String get reviewHint => 'Let AI read the tags, description and comments and tell you whether it is worth reading';
+	@override String get reviewStart => 'Ask AI';
+	@override String get reviewLoading => 'Reading the description and comments…';
+	@override String get reviewFailed => 'Could not finish the summary';
+	@override String get reviewGood => 'Pros';
+	@override String get reviewBad => 'Cons';
+	@override String get reviewNotes => 'Good to know';
+	@override String get reviewBasis => 'Based on tags and description';
+	@override String reviewComments({required Object count}) => '${count} comments';
+	@override String reviewScore({required Object score}) => 'Bangumi ${score}';
 }
 
 // Path: comicList
@@ -3540,6 +3551,17 @@ extension on TranslationsEnUs {
 			'aiFind.source' => ({required Object name}) => 'Source: ${name}',
 			'aiFind.noSources' => 'No comic sources yet. Install one first to find comics you can read',
 			'aiFind.installSources' => 'Install comic sources',
+			'aiFind.reviewTitle' => 'Worth reading?',
+			'aiFind.reviewHint' => 'Let AI read the tags, description and comments and tell you whether it is worth reading',
+			'aiFind.reviewStart' => 'Ask AI',
+			'aiFind.reviewLoading' => 'Reading the description and comments…',
+			'aiFind.reviewFailed' => 'Could not finish the summary',
+			'aiFind.reviewGood' => 'Pros',
+			'aiFind.reviewBad' => 'Cons',
+			'aiFind.reviewNotes' => 'Good to know',
+			'aiFind.reviewBasis' => 'Based on tags and description',
+			'aiFind.reviewComments' => ({required Object count}) => '${count} comments',
+			'aiFind.reviewScore' => ({required Object score}) => 'Bangumi ${score}',
 			'comicList.defaultTitle' => 'Comic List',
 			'comicList.missingSource' => 'Missing plugin source, cannot load list',
 			'comicList.reload' => 'Reload',

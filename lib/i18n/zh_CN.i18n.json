@@ -1432,7 +1432,18 @@
     "disconnected": "连接中断了",
     "source": "来源：$name",
     "noSources": "还没有可用的漫画源，先安装一个，才能找到可以看的漫画",
-    "installSources": "去安装漫画源"
+    "installSources": "去安装漫画源",
+    "reviewTitle": "值不值得看",
+    "reviewHint": "让 AI 看完标签、简介和评论，告诉你值不值得看",
+    "reviewStart": "让 AI 看看",
+    "reviewLoading": "正在看简介和评论…",
+    "reviewFailed": "没有完成总结",
+    "reviewGood": "优点",
+    "reviewBad": "缺点",
+    "reviewNotes": "看之前要知道",
+    "reviewBasis": "根据标签和简介",
+    "reviewComments": "$count 条评论",
+    "reviewScore": "Bangumi $score 分"
   },
   "comicList": {
     "defaultTitle": "漫画列表",

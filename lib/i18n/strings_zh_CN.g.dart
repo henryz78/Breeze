@@ -4464,6 +4464,39 @@ class Translations$aiFind$zh_CN {
 
 	/// zh-CN: '去安装漫画源'
 	String get installSources => '去安装漫画源';
+
+	/// zh-CN: '值不值得看'
+	String get reviewTitle => '值不值得看';
+
+	/// zh-CN: '让 AI 看完标签、简介和评论，告诉你值不值得看'
+	String get reviewHint => '让 AI 看完标签、简介和评论，告诉你值不值得看';
+
+	/// zh-CN: '让 AI 看看'
+	String get reviewStart => '让 AI 看看';
+
+	/// zh-CN: '正在看简介和评论…'
+	String get reviewLoading => '正在看简介和评论…';
+
+	/// zh-CN: '没有完成总结'
+	String get reviewFailed => '没有完成总结';
+
+	/// zh-CN: '优点'
+	String get reviewGood => '优点';
+
+	/// zh-CN: '缺点'
+	String get reviewBad => '缺点';
+
+	/// zh-CN: '看之前要知道'
+	String get reviewNotes => '看之前要知道';
+
+	/// zh-CN: '根据标签和简介'
+	String get reviewBasis => '根据标签和简介';
+
+	/// zh-CN: '$count 条评论'
+	String reviewComments({required Object count}) => '${count} 条评论';
+
+	/// zh-CN: 'Bangumi $score 分'
+	String reviewScore({required Object score}) => 'Bangumi ${score} 分';
 }
 
 // Path: comicList
@@ -6919,6 +6952,17 @@ extension on Translations {
 			'aiFind.source' => ({required Object name}) => '来源：${name}',
 			'aiFind.noSources' => '还没有可用的漫画源，先安装一个，才能找到可以看的漫画',
 			'aiFind.installSources' => '去安装漫画源',
+			'aiFind.reviewTitle' => '值不值得看',
+			'aiFind.reviewHint' => '让 AI 看完标签、简介和评论，告诉你值不值得看',
+			'aiFind.reviewStart' => '让 AI 看看',
+			'aiFind.reviewLoading' => '正在看简介和评论…',
+			'aiFind.reviewFailed' => '没有完成总结',
+			'aiFind.reviewGood' => '优点',
+			'aiFind.reviewBad' => '缺点',
+			'aiFind.reviewNotes' => '看之前要知道',
+			'aiFind.reviewBasis' => '根据标签和简介',
+			'aiFind.reviewComments' => ({required Object count}) => '${count} 条评论',
+			'aiFind.reviewScore' => ({required Object score}) => 'Bangumi ${score} 分',
 			'comicList.defaultTitle' => '漫画列表',
 			'comicList.missingSource' => '缺少插件来源，无法加载列表',
 			'comicList.reload' => '重新加载',

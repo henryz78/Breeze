@@ -1431,7 +1431,18 @@
     "disconnected": "The connection was lost",
     "source": "Source: $name",
     "noSources": "No comic sources yet. Install one first to find comics you can read",
-    "installSources": "Install comic sources"
+    "installSources": "Install comic sources",
+    "reviewTitle": "Worth reading?",
+    "reviewHint": "Let AI read the tags, description and comments and tell you whether it is worth reading",
+    "reviewStart": "Ask AI",
+    "reviewLoading": "Reading the description and comments…",
+    "reviewFailed": "Could not finish the summary",
+    "reviewGood": "Pros",
+    "reviewBad": "Cons",
+    "reviewNotes": "Good to know",
+    "reviewBasis": "Based on tags and description",
+    "reviewComments": "$count comments",
+    "reviewScore": "Bangumi $score"
   },
   "comicList": {
     "defaultTitle": "Comic List",

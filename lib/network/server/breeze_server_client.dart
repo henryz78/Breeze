@@ -1082,6 +1082,14 @@ class BreezeServerClient {
         );
   }
 
+  /// `POST /api/v1/ai/review`：总结一部漫画值不值得看。
+  Future<Map<String, dynamic>> reviewComic(Map<String, dynamic> body) =>
+      _postJson(
+        '$breezeServerApiPrefix/ai/review',
+        body,
+        timeout: pluginTimeout,
+      );
+
   // ---------------- 下载队列 ----------------
 
   /// `GET /api/v1/downloads/tasks`
