@@ -63,6 +63,22 @@ const UNDERAGE: [&str; 8] = [
     "lolicon",
     "shotacon",
 ];
+/// 按书名找普通漫画时，带这些标记的是碰巧提到书名的同人或成人图集。
+const FAN_MARKS: [&str; 13] = [
+    "ai生成",
+    "ai generated",
+    "ai绘图",
+    "无修正",
+    "uncensored",
+    "r18",
+    "r-18",
+    "同人",
+    "巨乳",
+    "中出",
+    "口交",
+    "乳交",
+    "裸体",
+];
 /// 角色未满 18 岁时，只留下标明是全年龄的。
 const ALL_AGES: [&str; 3] = ["非h", "non-h", "全年龄"];
 /// 一次查找最多联网搜索几次：免费额度有限，搜多了也慢。
@@ -80,7 +96,7 @@ const PROMPT: &str = "\
 步骤：
 1. search_database：按题材标签或关键词查漫画资料库 Bangumi，先用它。标签用中文，如 校园、恋爱、搞笑、治愈、悬疑、已完结；结果太少就减少标签。它不能排除标签，用户不要的内容由你看结果里的标签和简介来排除。
 2. web_search（有这个工具时）：只在用户只记得剧情、作品很新、需要确认图片线索时使用，最多 4 次。
-3. search_sources：用书名在用户的漫画源里核对，一次传多个书名。只有这里搜到的才能推荐。简繁体会自动转换，不用重复搜；搜不到时换原名或别名再试一次。
+3. search_sources：用书名在用户的漫画源里核对，一次传多个书名。只有这里搜到的才能推荐。用户要找的就是成人漫画或同人本时 adult 填 true，否则填 false。简繁体会自动转换，不用重复搜；搜不到时换原名或别名再试一次。
 4. search_by_tags：找某个角色或作品的同人本、找成人漫画时用它，跳过前面三步。它会打开每一部的详情核对真实标签，只有这里搜到的也能推荐。
    - names 填角色或作品的中文名、日文名和英文名；只按标签找时不填。
    - minor：names 里有原作设定未满 18 岁的角色时填 true，如 初音未来（16 岁）；成年或没有设定年龄时填 false。填 true 只会找到全年龄的作品，在 reply 里说明一句。
@@ -213,6 +229,8 @@ struct Finder<'a> {
     /// 按口味推荐时，收藏和看过的不再推荐。
     read: Vec<ShownComic>,
     found: Vec<Found>,
+    /// 用户要找的是成人漫画或同人本。
+    adult: bool,
     web_searches: usize,
 }
 
@@ -236,6 +254,7 @@ pub async fn run(
         shown: &request.shown,
         read: Vec::new(),
         found: Vec::new(),
+        adult: false,
         web_searches: 0,
     };
     let mut prompt = format!("{PROMPT}\n\n今天是 {}。", clip(&request.today, 10));
@@ -330,7 +349,10 @@ impl Finder<'_> {
         match tool {
             "search_database" => self.search_database(args).await,
             "web_search" => self.web_search(args).await,
-            "search_sources" => self.search_sources(&strings_of(args.get("titles"))).await,
+            "search_sources" => {
+                self.adult |= args.get("adult") == Some(&Value::Bool(true));
+                self.search_sources(&strings_of(args.get("titles"))).await
+            }
             "search_by_tags" => self.search_by_tags(args).await,
             "get_reading_taste" => {
                 let (taste, known) = ai_taste::reading(&self.state.db)?;
@@ -601,7 +623,12 @@ impl Finder<'_> {
         let picks: Vec<Value> = chosen
             .iter()
             .zip(tags)
-            .filter(|(_, tags)| !is_underage(&simplify(&tags.join(" / "))))
+            .filter(|((found, _), tags)| {
+                let text = simplify(&tags.join(" / "));
+                let by_title = found.tags.is_empty();
+                !is_underage(&text)
+                    && (self.adult || !by_title || !is_fan_work(&found.item, &text))
+            })
             .map(|((found, pick), mut tags)| {
                 // 卡片上已经有的不用再显示一遍。
                 let on_card = tags_of(&found.item);
@@ -615,7 +642,7 @@ impl Finder<'_> {
             })
             .collect();
         if picks.is_empty() && !wanted.is_empty() {
-            bail!("这些不能推荐：ref 要用搜索结果里的编号，也不能是未成年人内容");
+            bail!("这些不能推荐：ref 要用搜索结果里的编号，也不能是同人图集或未成年人内容");
         }
         let note = text_of(args.get("remember")).trim();
         let remembered = ai_taste::remember(&self.state.db, note).unwrap_or_else(|error| {
@@ -842,6 +869,13 @@ fn is_underage(text: &str) -> bool {
     UNDERAGE.iter().any(|name| mentions(text, name))
 }
 
+fn is_fan_work(item: &Value, tags: &str) -> bool {
+    let title = simplify(text_of(item.get("title")));
+    FAN_MARKS
+        .iter()
+        .any(|mark| mentions(&title, mark) || mentions(tags, mark))
+}
+
 /// 漫画详情；打不开时用搜索结果里的信息。
 async fn comic_info(plugins: &PluginService, uuid: &str, item: &Value) -> Value {
     let extern_data = item.get("extern").cloned().unwrap_or_else(|| json!({}));
@@ -967,8 +1001,11 @@ fn tools(has_web_search: bool, closing: usize) -> Value {
     tools.push(tool(
         "search_sources",
         "用书名在用户的漫画源里搜索，一次最多 8 个书名，返回可用于 show_results 的编号。",
-        &["titles"],
-        json!({ "titles": texts }),
+        &["titles", "adult"],
+        json!({
+            "titles": texts,
+            "adult": { "type": "boolean", "description": "用户要找的是不是成人漫画或同人本" },
+        }),
     ));
     if closing == 1 {
         return Value::Array(tools);
@@ -1302,6 +1339,14 @@ mod tests {
         assert!(check("流螢", json!(["純愛", "觸手系"])).is_none());
         assert!(check("別的角色", json!(["純愛"])).is_none());
         assert!(check("合集", json!(["純愛", "流螢"])).is_some());
+    }
+
+    #[test]
+    fn fan_works_are_told_from_the_comic_itself() {
+        let is_fan = |title: &str, tags: &str| is_fan_work(&json!({ "title": title }), tags);
+        assert!(is_fan("帆船-堀与宫村 142P[AI Generated]", ""));
+        assert!(is_fan("堀與宮村", "汉语 / 无修正"));
+        assert!(!is_fan("堀與宮村", "校园 / 恋爱"));
     }
 
     #[test]

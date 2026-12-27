@@ -99,7 +99,9 @@ pub async fn run(state: &AppState, ai: &AiConfig, request: &ReviewRequest) -> Re
         if request.language != "zh-CN" {
             return text;
         }
-        opencc_convert(text.clone(), "tw2sp.json".to_string()).unwrap_or(text)
+        // 简体的「么」会被当成繁体转成「幺」。
+        opencc_convert(text.clone(), "tw2sp.json".to_string())
+            .map_or(text, |text| text.replace('幺', "么"))
     };
     let points = |key: &str| -> Vec<String> {
         let points = strings_of(args.get(key)).into_iter().take(3);
