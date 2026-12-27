@@ -42,7 +42,11 @@ async fn answer(State(mock): State<Mock>, request: Request) -> Response {
             let subject = json!({
                 "name": "ホリミヤ",
                 "name_cn": "堀与宫村同学",
-                "infobox": [{ "key": "别名", "value": [{ "v": "堀与宫村" }] }],
+                "infobox": [
+                    { "key": "别名", "value": [{ "v": "堀与宫村" }] },
+                    { "key": "连载结束", "value": "2021-03-18 (2021年4月号)" },
+                ],
+                "volumes": 16,
                 "rating": { "score": 7.5, "total": 900 },
             });
             Json(json!({ "total": 1, "data": [subject] })).into_response()
@@ -245,6 +249,10 @@ async fn recommends_only_comics_found_in_the_sources() {
             .unwrap()
             .contains("堀与宫村")
     );
+    let database = messages[3]["content"].as_str().unwrap();
+    let database: Value = serde_json::from_str(database).unwrap();
+    assert_eq!(database["items"][0]["volumes"], 16);
+    assert_eq!(database["items"][0]["ended"], "2021-03-18");
     assert!(messages[4]["content"].as_str().unwrap().contains("429"));
     // 只搜一个书名时，对得上的都给模型看。
     let messages = chats[2]["messages"].as_array().unwrap();
@@ -358,6 +366,21 @@ async fn uses_the_taste_and_remembers_preferences() {
     let prompt = |index: usize| requests[index].2["messages"][0]["content"].to_string();
     assert!(!prompt(0).contains("长期偏好，默认"));
     assert!(prompt(3).contains("不看 NTR"));
+}
+
+#[tokio::test]
+async fn looks_up_comics_before_naming_them() {
+    let (state, requests) = state_with_replies(vec![
+        json!({ "content": "可以看《日常》" }),
+        json!({ "content": "没有找到" }),
+    ])
+    .await;
+
+    let events = find(&state, ask("更搞笑一点的")).await;
+    assert_eq!(events.last().unwrap()["result"]["reply"], "没有找到");
+    let requests = requests.lock().unwrap();
+    let messages = requests[1].2["messages"].to_string();
+    assert!(messages.contains("要先查过"), "{messages}");
 }
 
 #[tokio::test]
