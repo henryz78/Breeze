@@ -4,7 +4,7 @@
 /// To regenerate, run: `dart run slang`
 ///
 /// Locales: 2
-/// Strings: 3275 (1637 per locale)
+/// Strings: 3321 (1660 per locale)
 ///
 /// Built on 2026-12-25 at 18:56 UTC
 

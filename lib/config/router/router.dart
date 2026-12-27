@@ -80,6 +80,7 @@ class AppRouter extends RootStackRouter {
     AutoRoute(page: DataBackupRoute.page),
     AutoRoute(page: ComicFollowRoute.page),
     AutoRoute(page: SearchBookmarkRoute.page),
+    AutoRoute(page: StatsRoute.page),
   ];
 
   @override

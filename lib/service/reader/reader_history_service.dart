@@ -10,6 +10,7 @@ import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart'
 import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
 import 'package:zephyr/page/comic_read/model/normal_comic_ep_info.dart';
 import 'package:zephyr/service/reader/comic_read_chapter_repository.dart';
+import 'package:zephyr/service/reader/reading_time_service.dart';
 
 /// 供 [ReaderHistoryService] 周期性保存时使用的快照。
 class HistorySnapshot {
@@ -17,11 +18,15 @@ class HistorySnapshot {
     required this.pageIndex,
     required this.chapterOrder,
     required this.epInfo,
+    this.visible = true,
   });
 
   final int pageIndex;
   final int chapterOrder;
   final NormalComicEpInfo epInfo;
+
+  /// 阅读器是否在前台，只影响阅读时长。
+  final bool visible;
 }
 
 /// 阅读器历史记录服务。
@@ -52,6 +57,7 @@ class ReaderHistoryService {
   int? _lastSavedPageIndex;
   DateTime? _lastPersistedAt;
   String _lastStatusText = '';
+  final _readingTime = ReadingTimeTracker();
 
   ComicImage _cachedCover = const ComicImage(id: '', url: '', name: '');
   Creator _cachedCreator = const Creator(
@@ -191,14 +197,26 @@ class ReaderHistoryService {
     _snapshotProvider = provider;
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      _countReadingTime();
       _writeHistory();
     });
+  }
+
+  void _countReadingTime() {
+    final snapshot = _snapshotProvider?.call();
+    if (_isLoading || snapshot == null) return;
+    _readingTime.tick(
+      now: DateTime.now(),
+      visible: snapshot.visible,
+      position: (snapshot.epInfo.epId, snapshot.pageIndex),
+    );
   }
 
   /// 立即停止周期性保存；若有尚未落盘的位置变化，补做一次最终保存。
   void stop() {
     _timer?.cancel();
     _timer = null;
+    unawaited(_readingTime.flush());
     if (_isLoading || _comicInfo == null) return;
     final snapshot = _snapshotProvider?.call();
     if (snapshot == null) return;

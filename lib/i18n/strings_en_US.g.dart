@@ -64,6 +64,7 @@ class TranslationsEnUs extends Translations with BaseTranslations<AppLocale, Tra
 	@override late final _Translations$discover$en_US discover = _Translations$discover$en_US._(_root);
 	@override late final _Translations$searchResult$en_US searchResult = _Translations$searchResult$en_US._(_root);
 	@override late final _Translations$searchBookmark$en_US searchBookmark = _Translations$searchBookmark$en_US._(_root);
+	@override late final _Translations$stats$en_US stats = _Translations$stats$en_US._(_root);
 	@override late final _Translations$comicList$en_US comicList = _Translations$comicList$en_US._(_root);
 	@override late final _Translations$comicEntry$en_US comicEntry = _Translations$comicEntry$en_US._(_root);
 	@override late final _Translations$comicFollow$en_US comicFollow = _Translations$comicFollow$en_US._(_root);
@@ -1627,6 +1628,38 @@ class _Translations$searchBookmark$en_US extends Translations$searchBookmark$zh_
 	@override String get probePages => 'Probe pages forward';
 	@override String get probePagesSubtitle => 'When the anchor is not on the landed page, probe at most N pages forward (then 1 page backward)';
 	@override String get deleted => 'Bookmark deleted';
+}
+
+// Path: stats
+class _Translations$stats$en_US extends Translations$stats$zh_CN {
+	_Translations$stats$en_US._(TranslationsEnUs root) : this._root = root, super.internal(root);
+
+	final TranslationsEnUs _root; // ignore: unused_field
+
+	// Translations
+	@override String get title => 'Statistics';
+	@override String get empty => 'Nothing read yet';
+	@override String get emptyHint => 'Read a few chapters and check back';
+	@override String get today => 'Read today';
+	@override String get total => 'Total reading time';
+	@override String get comics => 'Comics read';
+	@override String get chapters => 'Chapters read';
+	@override String get favorites => 'Favorites';
+	@override String get follows => 'Following';
+	@override String get recent => 'Last 30 days';
+	@override String get byTime => 'Time';
+	@override String get byChapters => 'Chapters';
+	@override String peak({required Object value}) => 'Best day: ${value}';
+	@override String get timeNote => 'Reading time is counted from when this feature was added. Time in the background, or over 5 minutes on one page, is left out.';
+	@override String get chaptersNote => 'A chapter read again counts only on the day it was last read.';
+	@override String get topTags => 'Top tags';
+	@override String get topAuthors => 'Top authors';
+	@override String get topSources => 'Top sources';
+	@override String comicCount({required Object n}) => '${n}';
+	@override String chapterCount({required Object n}) => '${n} ch.';
+	@override String get lessThanMinute => 'Under 1 min';
+	@override String minutes({required Object m}) => '${m} min';
+	@override String hoursMinutes({required Object h, required Object m}) => '${h} h ${m} min';
 }
 
 // Path: comicList
@@ -3422,6 +3455,29 @@ extension on TranslationsEnUs {
 			'searchBookmark.probePages' => 'Probe pages forward',
 			'searchBookmark.probePagesSubtitle' => 'When the anchor is not on the landed page, probe at most N pages forward (then 1 page backward)',
 			'searchBookmark.deleted' => 'Bookmark deleted',
+			'stats.title' => 'Statistics',
+			'stats.empty' => 'Nothing read yet',
+			'stats.emptyHint' => 'Read a few chapters and check back',
+			'stats.today' => 'Read today',
+			'stats.total' => 'Total reading time',
+			'stats.comics' => 'Comics read',
+			'stats.chapters' => 'Chapters read',
+			'stats.favorites' => 'Favorites',
+			'stats.follows' => 'Following',
+			'stats.recent' => 'Last 30 days',
+			'stats.byTime' => 'Time',
+			'stats.byChapters' => 'Chapters',
+			'stats.peak' => ({required Object value}) => 'Best day: ${value}',
+			'stats.timeNote' => 'Reading time is counted from when this feature was added. Time in the background, or over 5 minutes on one page, is left out.',
+			'stats.chaptersNote' => 'A chapter read again counts only on the day it was last read.',
+			'stats.topTags' => 'Top tags',
+			'stats.topAuthors' => 'Top authors',
+			'stats.topSources' => 'Top sources',
+			'stats.comicCount' => ({required Object n}) => '${n}',
+			'stats.chapterCount' => ({required Object n}) => '${n} ch.',
+			'stats.lessThanMinute' => 'Under 1 min',
+			'stats.minutes' => ({required Object m}) => '${m} min',
+			'stats.hoursMinutes' => ({required Object h, required Object m}) => '${h} h ${m} min',
 			'comicList.defaultTitle' => 'Comic List',
 			'comicList.missingSource' => 'Missing plugin source, cannot load list',
 			'comicList.reload' => 'Reload',

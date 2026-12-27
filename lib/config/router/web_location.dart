@@ -18,6 +18,7 @@ const Map<String, PageRouteInfo> _plainPages = <String, PageRouteInfo>{
   '/downloads': DownloadTaskRoute(),
   '/updates': ComicFollowRoute(),
   '/search-bookmarks': SearchBookmarkRoute(),
+  '/stats': StatsRoute(),
   '/plugins': PluginStoreRoute(),
   '/about': AboutRoute(),
   '/changelog': ChangelogRoute(),

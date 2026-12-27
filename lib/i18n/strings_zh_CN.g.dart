@@ -69,6 +69,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final Translations$discover$zh_CN discover = Translations$discover$zh_CN.internal(_root);
 	late final Translations$searchResult$zh_CN searchResult = Translations$searchResult$zh_CN.internal(_root);
 	late final Translations$searchBookmark$zh_CN searchBookmark = Translations$searchBookmark$zh_CN.internal(_root);
+	late final Translations$stats$zh_CN stats = Translations$stats$zh_CN.internal(_root);
 	late final Translations$comicList$zh_CN comicList = Translations$comicList$zh_CN.internal(_root);
 	late final Translations$comicEntry$zh_CN comicEntry = Translations$comicEntry$zh_CN.internal(_root);
 	late final Translations$comicFollow$zh_CN comicFollow = Translations$comicFollow$zh_CN.internal(_root);
@@ -4299,6 +4300,84 @@ class Translations$searchBookmark$zh_CN {
 	String get deleted => '书签已删除';
 }
 
+// Path: stats
+class Translations$stats$zh_CN {
+	Translations$stats$zh_CN.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// zh-CN: '统计'
+	String get title => '统计';
+
+	/// zh-CN: '还没有阅读记录'
+	String get empty => '还没有阅读记录';
+
+	/// zh-CN: '看几章漫画后再来看看吧'
+	String get emptyHint => '看几章漫画后再来看看吧';
+
+	/// zh-CN: '今日阅读'
+	String get today => '今日阅读';
+
+	/// zh-CN: '累计阅读'
+	String get total => '累计阅读';
+
+	/// zh-CN: '看过的漫画'
+	String get comics => '看过的漫画';
+
+	/// zh-CN: '看过的章节'
+	String get chapters => '看过的章节';
+
+	/// zh-CN: '收藏'
+	String get favorites => '收藏';
+
+	/// zh-CN: '追更'
+	String get follows => '追更';
+
+	/// zh-CN: '最近 30 天'
+	String get recent => '最近 30 天';
+
+	/// zh-CN: '时长'
+	String get byTime => '时长';
+
+	/// zh-CN: '章节'
+	String get byChapters => '章节';
+
+	/// zh-CN: '最多一天 $value'
+	String peak({required Object value}) => '最多一天 ${value}';
+
+	/// zh-CN: '阅读时长从这个功能上线后开始记录；切到后台或同一页停留超过 5 分钟不计。'
+	String get timeNote => '阅读时长从这个功能上线后开始记录；切到后台或同一页停留超过 5 分钟不计。';
+
+	/// zh-CN: '同一章重看时，只算在最后一次阅读的那天。'
+	String get chaptersNote => '同一章重看时，只算在最后一次阅读的那天。';
+
+	/// zh-CN: '最常看的标签'
+	String get topTags => '最常看的标签';
+
+	/// zh-CN: '最常看的作者'
+	String get topAuthors => '最常看的作者';
+
+	/// zh-CN: '最常用的来源'
+	String get topSources => '最常用的来源';
+
+	/// zh-CN: '$n 部'
+	String comicCount({required Object n}) => '${n} 部';
+
+	/// zh-CN: '$n 章'
+	String chapterCount({required Object n}) => '${n} 章';
+
+	/// zh-CN: '不到 1 分钟'
+	String get lessThanMinute => '不到 1 分钟';
+
+	/// zh-CN: '$m 分钟'
+	String minutes({required Object m}) => '${m} 分钟';
+
+	/// zh-CN: '$h 小时 $m 分钟'
+	String hoursMinutes({required Object h, required Object m}) => '${h} 小时 ${m} 分钟';
+}
+
 // Path: comicList
 class Translations$comicList$zh_CN {
 	Translations$comicList$zh_CN.internal(this._root);
@@ -6703,6 +6782,29 @@ extension on Translations {
 			'searchBookmark.probePages' => '向后找回页数',
 			'searchBookmark.probePagesSubtitle' => '跳转后锚点不在本页时，向后最多翻几页找（再向前找 1 页）',
 			'searchBookmark.deleted' => '书签已删除',
+			'stats.title' => '统计',
+			'stats.empty' => '还没有阅读记录',
+			'stats.emptyHint' => '看几章漫画后再来看看吧',
+			'stats.today' => '今日阅读',
+			'stats.total' => '累计阅读',
+			'stats.comics' => '看过的漫画',
+			'stats.chapters' => '看过的章节',
+			'stats.favorites' => '收藏',
+			'stats.follows' => '追更',
+			'stats.recent' => '最近 30 天',
+			'stats.byTime' => '时长',
+			'stats.byChapters' => '章节',
+			'stats.peak' => ({required Object value}) => '最多一天 ${value}',
+			'stats.timeNote' => '阅读时长从这个功能上线后开始记录；切到后台或同一页停留超过 5 分钟不计。',
+			'stats.chaptersNote' => '同一章重看时，只算在最后一次阅读的那天。',
+			'stats.topTags' => '最常看的标签',
+			'stats.topAuthors' => '最常看的作者',
+			'stats.topSources' => '最常用的来源',
+			'stats.comicCount' => ({required Object n}) => '${n} 部',
+			'stats.chapterCount' => ({required Object n}) => '${n} 章',
+			'stats.lessThanMinute' => '不到 1 分钟',
+			'stats.minutes' => ({required Object m}) => '${m} 分钟',
+			'stats.hoursMinutes' => ({required Object h, required Object m}) => '${h} 小时 ${m} 分钟',
 			'comicList.defaultTitle' => '漫画列表',
 			'comicList.missingSource' => '缺少插件来源，无法加载列表',
 			'comicList.reload' => '重新加载',

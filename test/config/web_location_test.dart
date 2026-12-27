@@ -48,6 +48,14 @@ void main() {
     expect(pageOfWebLocation(Uri.parse(location))!.routeName, AboutRoute.name);
   });
 
+  test('统计页的地址可以直接打开', () {
+    expect(webLocationOf([_data(const StatsRoute())]), '/stats');
+    expect(
+      pageOfWebLocation(Uri.parse('/stats'))!.routeName,
+      StatsRoute.name,
+    );
+  });
+
   test('首页与无效地址不指向任何页面', () {
     expect(webLocationOf([_data(const NavigationBar())]), '/');
     for (final location in ['/', '', '/nope', '/comic', '/comic?from=a']) {

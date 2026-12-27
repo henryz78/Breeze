@@ -86,6 +86,11 @@ class SettingsWidget extends StatelessWidget {
                   onTap: () => context.pushRoute(const SearchBookmarkRoute()),
                 ),
               settingActionTile(
+                icon: Icons.bar_chart_rounded,
+                title: t.stats.title,
+                onTap: () => context.pushRoute(const StatsRoute()),
+              ),
+              settingActionTile(
                 icon: Icons.settings_outlined,
                 title: t.settings.globalTitle,
                 onTap: () => context.pushRoute(GlobalSettingRoute()),

@@ -78,6 +78,7 @@ import 'package:zephyr/page/setting/global/global_setting.dart' as _i27;
 import 'package:zephyr/page/setting/global/storage_setting_page.dart' as _i44;
 import 'package:zephyr/page/setting/global/sync_setting_page.dart' as _i45;
 import 'package:zephyr/page/setting/real_sr/real_sr_setting_page.dart' as _i38;
+import 'package:zephyr/page/stats/view/stats_page.dart' as _i63;
 import 'package:zephyr/page/theme_color/view/theme_color_page.dart' as _i46;
 import 'package:zephyr/page/webdav_sync/view/webdav_sync_page.dart' as _i47;
 import 'package:zephyr/page/webview_page.dart' as _i48;
@@ -1733,6 +1734,22 @@ class ShowColorRoute extends _i49.PageRouteInfo<void> {
     name,
     builder: (data) {
       return const _i43.ShowColorPage();
+    },
+  );
+}
+
+/// generated route for
+/// [_i63.StatsPage]
+class StatsRoute extends _i49.PageRouteInfo<void> {
+  const StatsRoute({List<_i49.PageRouteInfo>? children})
+    : super(StatsRoute.name, initialChildren: children);
+
+  static const String name = 'StatsRoute';
+
+  static _i49.PageInfo page = _i49.PageInfo(
+    name,
+    builder: (data) {
+      return const _i63.StatsPage();
     },
   );
 }

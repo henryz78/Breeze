@@ -73,6 +73,12 @@ class ReaderHistoryController {
         pageIndex: getStoredPageIndex(),
         chapterOrder: getCurrentChapterOrder(),
         epInfo: getEpInfo(),
+        // 窗口还看得见、只是没有焦点（inactive）时仍算在看。
+        visible: !const {
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+          AppLifecycleState.detached,
+        }.contains(WidgetsBinding.instance.lifecycleState),
       ),
     );
     _service.markCurrentChapterRead();
