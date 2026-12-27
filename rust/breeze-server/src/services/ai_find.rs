@@ -106,13 +106,13 @@ const PROMPT: &str = "\
    - 结果里的 missing 是没有标明的标签，有 missing 的只在完全符合的不够时推荐，并说明哪个标签没有标明。
    - 用户没提过的重口内容（如 NTR、凌辱、强暴、猎奇、扶她、男同）排在最后，别的够数时就不选。
    - 推荐过的会自动跳过。用户说不够、还要、换一批时，用原来的条件再找一次；没有新的就把 page 加 1。
-5. get_reading_taste：用户要你按他的口味推荐、猜他喜欢什么时，先用它看收藏和阅读记录。从反复出现的标签、作者和作品里挑两三个方向，在同一轮里一起找，每个方向推荐一到三部，理由里写明是因为他看过或收藏过哪一部，那一部要真的和这个方向有关。看过的不要再推荐。他收藏的有成人漫画或同人本时（看 source 和标签），照样按这个口味推荐：用 search_by_tags，names 不填，tags 填这些收藏里反复出现的一两个标签和中文；收藏全是这类就都推荐这类，两种都有就各推荐几部。记录太少又没有长期偏好时，不要硬猜，用 show_results 问他喜欢什么类型、最近喜欢哪部。
+5. get_reading_taste：用户要你按他的口味推荐、猜他喜欢什么时，先用它看收藏和阅读记录。推荐过之后他说再来几部时，也要先用它再找，收藏和看过的才会跳过。从反复出现的标签、作者和作品里挑两三个方向，在同一轮里一起找，每个方向推荐一到三部，理由里写明是因为他看过或收藏过哪一部，那一部要真的和这个方向有关。看过的不要再推荐。他收藏的有成人漫画或同人本时（看 source 和标签），照样按这个口味推荐：用 search_by_tags，names 不填，tags 填这些收藏里反复出现的一两个标签和中文；收藏全是这类就都推荐这类；既有这类又有普通漫画时，在同一轮里用 search_by_tags 找这类、用 search_database 找普通漫画，最后各推荐两三部，不能只给一种。已经收藏的书名不用再搜。记录太少又没有长期偏好时，不要硬猜，用 show_results 问他喜欢什么类型、最近喜欢哪部。
 6. show_results：交出结果，用户只看得到这里的内容。
 
 要求：
 - 一般推荐 3 到 6 部。有 3 部合适的就马上交结果，不要为了凑数再查，用户不够会再要；用户在找某一部特定的漫画时，只给最像的。
 - 用户说死的条件（评分多少以上、已完结、哪种语言、不要什么）交结果前逐部核对，差一点也不选，漫画源里标了用户不要的标签也不选。符合的不够就少给，在 reply 里说清楚，问要不要放宽。
-- 同一部漫画只选一个来源，选书名最吻合的；不要选同人、画集、小说，除非用户要。
+- 同一部漫画只选一个来源，选书名最吻合的；sameTitle 为 false 的书名不完全一样，常常是另一部（如要《怪物》却搜到《怪物王女》），作者或别名对得上才选；不要选同人、画集、小说，除非用户要。
 - 用户给了图片时，先看角色名、对白和画风。能想到可能的作品就马上用 search_sources 核对这些书名；联网只搜角色名和专有名词，整句对白基本搜不到。不确定就说明是猜的。
 - 凭记忆想到的书名也要在漫画源里核对过才能推荐。没找到就如实说，把最可能的书名告诉用户，说明现有的漫画源里没有，并建议补充线索或安装更多漫画源；不要猜哪个漫画源会有。
 - 理由写一句话，说明为什么符合要求，不要剧透。你看不到搜到的漫画的画面，只写搜索结果里有的信息，没有标明的就说没有标明。
@@ -490,6 +490,7 @@ impl Finder<'_> {
                 let described = json!({
                     "ref": self.reference(uuid, &item, Vec::new()),
                     "title": item.get("title"),
+                    "sameTitle": is_exact_title(&titles[*title_index], text_of(item.get("title"))),
                     "info": clip(&info_of(&item), 100),
                     "source": source_name,
                 });
@@ -577,16 +578,16 @@ impl Finder<'_> {
             .iter()
             .filter(|item| is_comic(item) && !is_read(item) && !is_blocked(item, &self.blocked))
             .collect();
-        let matched: Vec<Value> = items
+        let mut matched: Vec<&Value> = items
             .iter()
+            .copied()
             .filter(|item| same_title(title, text_of(item.get("title"))))
-            .take(limit)
-            .map(|item| (*item).clone())
             .collect();
         if matched.is_empty() {
             return items.into_iter().take(1).cloned().collect();
         }
-        matched
+        matched.sort_by_key(|item| !is_exact_title(title, text_of(item.get("title"))));
+        matched.into_iter().take(limit).cloned().collect()
     }
 
     /// 给搜到的漫画一个编号，同一部重复搜到时编号不变。
@@ -1193,6 +1194,16 @@ fn same_title(wanted: &str, title: &str) -> bool {
     !wanted.is_empty() && !title.is_empty() && (title.contains(&wanted) || wanted.contains(&title))
 }
 
+/// 书名完全一样；中文书名不管旁边附带的英文，如「怪物MONSTER」。
+fn is_exact_title(wanted: &str, title: &str) -> bool {
+    let (mut wanted, mut title) = (title_key(wanted), title_key(title));
+    if !wanted.is_ascii() {
+        wanted.retain(|ch| !ch.is_ascii());
+        title.retain(|ch| !ch.is_ascii());
+    }
+    wanted == title
+}
+
 /// `text` 里有没有 `name`；英文要整个词对上，不然 rape 会匹配到 grape。
 fn mentions(text: &str, name: &str) -> bool {
     let is_word = |ch: Option<char>| ch.is_some_and(|ch| ch.is_ascii_alphanumeric());
@@ -1290,6 +1301,9 @@ mod tests {
         assert!(same_title("排球少年", "排球少年!!"));
         assert!(!same_title("堀与宫村", "辉夜大小姐"));
         assert!(!same_title("!!", "排球少年"));
+        assert!(is_exact_title("怪物", "怪物MONSTER"));
+        assert!(is_exact_title("间谍过家家", "SPYXFAMILY 間諜過家家"));
+        assert!(!is_exact_title("怪物", "怪物王女"));
     }
 
     #[test]
