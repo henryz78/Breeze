@@ -339,7 +339,9 @@ impl Finder<'_> {
                     let _slot = slots.acquire_owned().await;
                     let mut result = search_source(&plugins, &uuid, &title).await;
                     // 有的漫画源只认简体或只认繁体书名。
-                    if !result.as_ref().is_ok_and(|answer| has_title(answer, &title))
+                    if !result
+                        .as_ref()
+                        .is_ok_and(|answer| has_title(answer, &title))
                         && let Some(other) = other_script(&title)
                         && let Ok(answer) = search_source(&plugins, &uuid, &other).await
                         && (result.is_err() || has_title(&answer, &title))
