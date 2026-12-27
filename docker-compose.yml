@@ -17,6 +17,11 @@ services:
     #   BREEZE_DOWNLOAD_TARGET: "device"
     #   # 图片缓存最多占多少 MB。
     #   BREEZE_CACHE_LIMIT_MB: "256"
+    #   # AI 找漫画，前三项都填才启用；最后一项用于联网搜索，可不填。
+    #   BREEZE_AI_BASE_URL: "https://api.commandcode.ai/provider/v1"
+    #   BREEZE_AI_KEY: "接口密钥"
+    #   BREEZE_AI_MODEL: "模型名"
+    #   BREEZE_TAVILY_KEY: "Tavily 密钥"
     restart: unless-stopped
 
 volumes:

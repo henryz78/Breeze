@@ -67,6 +67,7 @@ pub async fn status(State(state): State<AppState>, headers: HeaderMap) -> Respon
         "managed": state.auth.is_managed(),
         "authenticated": authenticated,
         "downloadToDevice": state.config.download_to_device,
+        "aiEnabled": state.config.ai.is_some(),
     }));
     // 顺便续期浏览器里的 Cookie，常用的设备不会掉登录。
     match token_of(&headers) {

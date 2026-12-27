@@ -74,6 +74,21 @@ docker compose up -d
 
 缓存每半小时检查一次，期间可能暂时超过上限；磁盘快满时会提前清理。
 
+### AI 找漫画
+
+用一句话或一张图找漫画，只推荐已启用的漫画源里能搜到的。入口在搜索页，设置下面前三项后才会出现：
+
+| 环境变量 | 说明 |
+|----------|------|
+| `BREEZE_AI_BASE_URL` | OpenAI 兼容接口的地址，不含 `/chat/completions`，如 `https://api.commandcode.ai/provider/v1` |
+| `BREEZE_AI_KEY` | 接口的密钥 |
+| `BREEZE_AI_MODEL` | 模型名；要能调用工具，用图片找漫画还要能看图 |
+| `BREEZE_TAVILY_KEY` | 可不填。[Tavily](https://tavily.com) 的密钥，填了才会联网搜索 |
+
+- 费用由密钥所属的账号承担；能登录的人都能用，没有次数限制。
+- 用户说的话和上传的图片会发给模型服务商；搜索词会发给 [Bangumi](https://bgm.tv)、Tavily 和漫画源。不会发送阅读记录。
+- 对话不保存，刷新网页就没有了。
+
 ### 数据与备份
 
 数据都在容器的 `/data`（`docker-compose.yml` 里的 `breeze_data` 卷）：

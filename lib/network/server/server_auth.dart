@@ -28,6 +28,7 @@ class ServerAuthStatus {
     this.managed = false,
     this.authenticated = true,
     this.downloadToDevice = false,
+    this.aiEnabled = false,
   });
 
   /// 服务端是否启用了密码登录。
@@ -45,6 +46,9 @@ class ServerAuthStatus {
   /// 部署环境变量指定：下载直接存到用户的设备，不能在界面里修改。
   final bool downloadToDevice;
 
+  /// 服务器配置了 AI，可以使用「AI 找漫画」。
+  final bool aiEnabled;
+
   /// 进入应用前是否需要先登录（或首次设置密码）。
   bool get needsLogin => required && !authenticated;
 
@@ -55,6 +59,7 @@ class ServerAuthStatus {
         managed: json['managed'] == true,
         authenticated: json['authenticated'] == true,
         downloadToDevice: json['downloadToDevice'] == true,
+        aiEnabled: json['aiEnabled'] == true,
       );
 }
 

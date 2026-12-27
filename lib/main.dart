@@ -61,6 +61,7 @@ import 'package:zephyr/util/font/font_profile.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/util/storage/manage_cache.dart';
 import 'package:zephyr/network/server/server_auth.dart';
+import 'package:zephyr/page/ai_find/ai_find.dart';
 import 'package:zephyr/util/platform/page_reload.dart';
 import 'package:zephyr/util/rust/rust_loader.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
@@ -553,6 +554,7 @@ Future<void> _startWebClient() async {
     }
 
     DownloadServiceManager.instance.saveToDevice = status.downloadToDevice;
+    aiFindAvailable = status.aiEnabled;
     await _initWebServices();
 
     _startupStage = '构建界面';

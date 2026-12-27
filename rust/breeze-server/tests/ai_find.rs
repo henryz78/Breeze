@@ -1,0 +1,246 @@
+//! 「AI 找漫画」：模型、资料库与联网搜索都用本地 mock。
+
+mod common;
+
+use std::sync::{Arc, Mutex};
+
+use axum::extract::{Request, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::{Json, Router};
+use breeze_server::app;
+use breeze_server::config::AiConfig;
+use serde_json::{Value, json};
+
+const FIND: &str = "/api/v1/ai/find";
+
+/// 收到的请求：路径、`authorization`、body。
+type Requests = Arc<Mutex<Vec<(String, String, Value)>>>;
+
+#[derive(Clone)]
+struct Mock {
+    requests: Requests,
+    /// 模型依次返回的消息。
+    replies: Arc<Mutex<Vec<Value>>>,
+}
+
+async fn answer(State(mock): State<Mock>, request: Request) -> Response {
+    let path = request.uri().path().to_string();
+    let key = request.headers().get("authorization");
+    let key = key.map_or("", |key| key.to_str().unwrap()).to_string();
+    let body = axum::body::to_bytes(request.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body = serde_json::from_slice(&body).unwrap();
+    mock.requests
+        .lock()
+        .unwrap()
+        .push((path.clone(), key, body));
+    match path.as_str() {
+        "/v0/search/subjects" => {
+            Json(json!({ "total": 1, "data": [{ "name": "ホリミヤ", "name_cn": "堀与宫村" }] }))
+                .into_response()
+        }
+        // 联网搜索坏掉时不应中断查找。
+        "/search" => (StatusCode::TOO_MANY_REQUESTS, "quota").into_response(),
+        "/v1/chat/completions" => {
+            let mut replies = mock.replies.lock().unwrap();
+            if replies.is_empty() {
+                return (StatusCode::UNAUTHORIZED, "bad key").into_response();
+            }
+            Json(json!({ "choices": [{ "message": replies.remove(0) }] })).into_response()
+        }
+        other => panic!("unexpected request: {other}"),
+    }
+}
+
+/// 启动 mock，返回配置好的状态与收到的请求。
+async fn state_with_replies(replies: Vec<Value>) -> (breeze_server::state::AppState, Requests) {
+    let mock = Mock {
+        requests: Requests::default(),
+        replies: Arc::new(Mutex::new(replies)),
+    };
+    let requests = Arc::clone(&mock.requests);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let router = Router::new().fallback(answer).with_state(mock);
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    let state = common::state_with(|config| {
+        config.ai = Some(AiConfig {
+            base_url: format!("{base}/v1"),
+            api_key: "ai-key".to_string(),
+            model: "test-model".to_string(),
+            tavily_key: Some("web-key".to_string()),
+            tavily_url: base.clone(),
+            bangumi_url: base,
+        });
+    });
+    (state, requests)
+}
+
+fn call(id: &str, name: &str, args: Value) -> Value {
+    json!({
+        "id": id,
+        "type": "function",
+        "function": { "name": name, "arguments": args.to_string() },
+    })
+}
+
+fn ask(text: &str) -> Value {
+    json!({
+        "sessionId": "session-1",
+        "today": "2026-12-26",
+        "blocked": ["同人"],
+        "messages": [{ "role": "user", "text": text }],
+    })
+}
+
+/// 发一次请求，返回所有事件。
+async fn find(state: &breeze_server::state::AppState, body: Value) -> Vec<Value> {
+    let response = common::post(&app(state.clone()), FIND, body).await;
+    assert_eq!(response.status, StatusCode::OK, "{}", response.text());
+    assert_eq!(response.headers["content-type"], "text/event-stream");
+    response
+        .text()
+        .lines()
+        .filter_map(|line| line.strip_prefix("data: "))
+        .map(|data| serde_json::from_str(data).unwrap())
+        .collect()
+}
+
+const SOURCE_SCRIPT: &str = r#"
+module.exports = {
+  getInfo: async () => ({ name: 'Source', uuid: 'ai-source', version: '1.0.0' }),
+  searchComic: async (args) => ({
+    data: {
+      items: [
+        { id: 'broken', title: '堀與宮村' },
+        { id: 'fan', title: '堀與宮村 同人', cover: {}, metadata: [] },
+        { id: 'other', title: '別的漫畫', cover: {}, metadata: [] },
+        { id: 'real', title: '堀與宮村', cover: {}, metadata: [{ type: 'author', name: '作者', value: ['HERO'] }] },
+      ],
+      paging: { page: args.page, hasReachedMax: true },
+    },
+  }),
+};
+"#;
+
+#[tokio::test]
+async fn recommends_only_comics_found_in_the_sources() {
+    let (state, requests) = state_with_replies(vec![
+        json!({
+            "role": "assistant",
+            "content": null,
+            "reasoning_content": "先查资料库",
+            "tool_calls": [
+                call("a", "search_database", json!({ "tags": ["校园", "恋爱"] })),
+                call("b", "web_search", json!({ "query": "校园恋爱漫画" })),
+            ],
+        }),
+        json!({ "tool_calls": [call("c", "search_sources", json!({ "titles": ["堀与宫村"] }))] }),
+        // 直接用文字作答时要提醒它交出可以点开的结果。
+        json!({ "role": "assistant", "content": "推荐《堀与宫村》" }),
+        json!({ "tool_calls": [call("d", "show_results", json!({
+            "reply": "找到一部",
+            "picks": [
+                { "ref": "r1", "reason": "轻松的校园恋爱" },
+                { "ref": "r1", "reason": "重复" },
+                { "ref": "r9", "reason": "不存在" },
+            ],
+        }))] }),
+    ])
+    .await;
+    common::install_script(&state, "ai-source", SOURCE_SCRIPT).await;
+
+    let events = find(&state, ask("轻松的校园恋爱")).await;
+    let steps: Vec<(&str, &str)> = events
+        .iter()
+        .filter(|event| event["type"] == "step")
+        .map(|event| {
+            let text = |key: &str| event[key].as_str().unwrap();
+            (text("tool"), text("query"))
+        })
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            ("search_database", "校园、恋爱"),
+            ("web_search", "校园恋爱漫画"),
+            ("search_sources", "堀与宫村"),
+        ]
+    );
+    let last = events.last().unwrap();
+    assert_eq!(last["type"], "result", "{last}");
+    assert_eq!(last["result"]["reply"], "找到一部");
+    let picks = last["result"]["picks"].as_array().unwrap();
+    assert_eq!(picks.len(), 1);
+    assert_eq!(picks[0]["source"], "ai-source");
+    assert_eq!(picks[0]["item"]["id"], "real");
+    assert_eq!(picks[0]["reason"], "轻松的校园恋爱");
+
+    let requests = requests.lock().unwrap();
+    for (path, key, _) in requests.iter() {
+        let expected = match path.as_str() {
+            "/v1/chat/completions" => "Bearer ai-key",
+            "/search" => "Bearer web-key",
+            _ => "",
+        };
+        assert_eq!(key, expected, "{path}");
+    }
+    let chats: Vec<&Value> = requests
+        .iter()
+        .filter(|(path, ..)| path == "/v1/chat/completions")
+        .map(|(_, _, body)| body)
+        .collect();
+    assert_eq!(chats.len(), 4);
+    let messages = chats[1]["messages"].as_array().unwrap();
+    assert_eq!(messages[2]["reasoning_content"], "先查资料库");
+    assert!(messages[3]["content"].as_str().unwrap().contains("堀与宫村"));
+    assert!(messages[4]["content"].as_str().unwrap().contains("429"));
+}
+
+#[tokio::test]
+async fn sends_the_picture_and_stops_after_the_last_round() {
+    let search = json!({ "tool_calls": [call("a", "search_database", json!({ "keyword": "x" }))] });
+    let (state, requests) = state_with_replies(vec![search; 20]).await;
+    let mut body = ask("");
+    body["messages"][0]["image"] = json!("data:image/png;base64,AAAA");
+
+    let events = find(&state, body).await;
+    assert_eq!(events.last().unwrap()["type"], "error");
+    let requests = requests.lock().unwrap();
+    let chats: Vec<&Value> = requests
+        .iter()
+        .filter(|(path, ..)| path == "/v1/chat/completions")
+        .map(|(_, _, body)| body)
+        .collect();
+    assert_eq!(chats.len(), 8);
+    assert_eq!(chats[0]["tools"].as_array().unwrap().len(), 4);
+    assert_eq!(chats[7]["tools"].as_array().unwrap().len(), 1);
+    let content = &chats[0]["messages"][1]["content"];
+    assert_eq!(content[1]["image_url"]["url"], "data:image/png;base64,AAAA");
+}
+
+#[tokio::test]
+async fn reports_provider_errors_and_missing_configuration() {
+    let (state, _) = state_with_replies(Vec::new()).await;
+    let events = find(&state, ask("x")).await;
+    let message = events[0]["message"].as_str().unwrap();
+    assert!(message.contains("401"), "{message}");
+
+    let router = app(state);
+    let status = common::get(&router, "/api/v1/auth/status").await.json();
+    assert_eq!(status["aiEnabled"], json!(true));
+    let mut body = ask("x");
+    body["messages"][0]["image"] = json!("http://127.0.0.1/a.png");
+    let response = common::post(&router, FIND, body).await;
+    assert_eq!(response.status, StatusCode::BAD_REQUEST);
+
+    let router = app(common::state());
+    let status = common::get(&router, "/api/v1/auth/status").await.json();
+    assert_eq!(status["aiEnabled"], json!(false));
+    let response = common::post(&router, FIND, ask("x")).await;
+    assert_eq!(response.json()["error"]["reason"], "ai_not_configured");
+}

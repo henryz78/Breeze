@@ -6,6 +6,7 @@
 //!
 //! 其余路径交给 [`web`] 返回 Web 端静态文件。
 
+pub mod ai;
 pub mod auth;
 pub mod backup;
 pub mod db_rpc;
@@ -77,6 +78,8 @@ pub fn router(state: AppState) -> Router {
             post(plugin_proxy::check_update),
         )
         .route("/api/v1/plugins/inspect", post(plugin_proxy::inspect))
+        // AI 找漫画
+        .route("/api/v1/ai/find", post(ai::find))
         // 服务端存储统计与缓存清理
         .route("/api/v1/storage/stats", get(storage::stats))
         .route("/api/v1/storage/clear-cache", post(storage::clear_cache))

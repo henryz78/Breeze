@@ -41,6 +41,22 @@ pub struct Config {
     pub download_to_device: bool,
     /// 图片缓存的字节上限；网页设置里的上限更小时以网页为准。
     pub cache_limit: Option<u64>,
+    /// 「AI 找漫画」；没有配置时网页不显示入口。
+    pub ai: Option<AiConfig>,
+}
+
+/// AI 服务的配置，只能用环境变量传：里面有密钥，不能让访客看到或修改。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AiConfig {
+    /// OpenAI 兼容接口的地址，不含 `/chat/completions`，结尾没有斜杠。
+    pub base_url: String,
+    pub api_key: String,
+    pub model: String,
+    /// 联网搜索（Tavily）的密钥；为空时不联网，只查资料库和漫画源。
+    pub tavily_key: Option<String>,
+    /// 以下两个地址固定，只有测试会改。
+    pub tavily_url: String,
+    pub bangumi_url: String,
 }
 
 /// 参数解析结果。
@@ -62,6 +78,7 @@ impl Default for Config {
             trust_proxy: false,
             download_to_device: false,
             cache_limit: None,
+            ai: None,
         }
     }
 }
@@ -114,6 +131,7 @@ impl Config {
         if let Ok(limit) = std::env::var("BREEZE_CACHE_LIMIT_MB") {
             config.cache_limit = parse_cache_limit(&limit)?;
         }
+        config.ai = ai_config(|name| std::env::var(name).ok());
         Ok(config)
     }
 
@@ -244,6 +262,35 @@ fn parse_cache_limit(raw: &str) -> Result<Option<u64>> {
     Ok(Some(u64::from(megabytes) * 1024 * 1024))
 }
 
+/// 三项缺一不可。漏填时只关掉这个功能，不影响启动。
+fn ai_config(read: impl Fn(&str) -> Option<String>) -> Option<AiConfig> {
+    let value = |name: &str| {
+        read(name)
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    };
+    let base_url = value("BREEZE_AI_BASE_URL");
+    let api_key = value("BREEZE_AI_KEY");
+    let model = value("BREEZE_AI_MODEL");
+    if base_url.is_none() && api_key.is_none() && model.is_none() {
+        return None;
+    }
+    let (Some(base_url), Some(api_key), Some(model)) = (base_url, api_key, model) else {
+        tracing::warn!(
+            "AI is off: BREEZE_AI_BASE_URL, BREEZE_AI_KEY and BREEZE_AI_MODEL must all be set"
+        );
+        return None;
+    };
+    Some(AiConfig {
+        base_url: base_url.trim_end_matches('/').to_string(),
+        api_key,
+        model,
+        tavily_key: value("BREEZE_TAVILY_KEY"),
+        tavily_url: "https://api.tavily.com".to_string(),
+        bangumi_url: "https://api.bgm.tv".to_string(),
+    })
+}
+
 pub const USAGE: &str = "\
 breeze-server - Breeze 单用户后端服务与 Web 端
 
@@ -262,6 +309,8 @@ OPTIONS:
 环境变量 BREEZE_TRUST_PROXY=1 让登录限制按反向代理传来的访客 IP 计算；直接暴露端口时不要开。
 环境变量 BREEZE_DOWNLOAD_TARGET=device 让下载直接存到用户的设备，不占服务端磁盘；默认 server。
 环境变量 BREEZE_CACHE_LIMIT_MB 限制图片缓存占用的磁盘（MB）。
+环境变量 BREEZE_AI_BASE_URL、BREEZE_AI_KEY、BREEZE_AI_MODEL 都设置后启用「AI 找漫画」；
+BREEZE_TAVILY_KEY 让它可以联网搜索，可不填。
 ";
 
 #[cfg(test)]
@@ -323,6 +372,27 @@ mod tests {
         assert_eq!(parse_cache_limit(" ").unwrap(), None);
         assert_eq!(parse_cache_limit("256").unwrap(), Some(256 * 1024 * 1024));
         assert!(parse_cache_limit("256MB").is_err());
+    }
+
+    #[test]
+    fn ai_needs_address_key_and_model() {
+        let read = |pairs: &'static [(&'static str, &'static str)]| {
+            ai_config(|name| {
+                let pair = pairs.iter().find(|(key, _)| *key == name);
+                pair.map(|(_, value)| value.to_string())
+            })
+        };
+        assert!(read(&[]).is_none());
+        assert!(read(&[("BREEZE_AI_KEY", "k"), ("BREEZE_AI_MODEL", "m")]).is_none());
+        let ai = read(&[
+            ("BREEZE_AI_BASE_URL", " https://ai.test/v1/ "),
+            ("BREEZE_AI_KEY", "k"),
+            ("BREEZE_AI_MODEL", "m"),
+            ("BREEZE_TAVILY_KEY", " "),
+        ])
+        .unwrap();
+        assert_eq!(ai.base_url, "https://ai.test/v1");
+        assert_eq!(ai.tavily_key, None);
     }
 
     #[test]

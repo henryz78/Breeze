@@ -70,6 +70,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final Translations$searchResult$zh_CN searchResult = Translations$searchResult$zh_CN.internal(_root);
 	late final Translations$searchBookmark$zh_CN searchBookmark = Translations$searchBookmark$zh_CN.internal(_root);
 	late final Translations$stats$zh_CN stats = Translations$stats$zh_CN.internal(_root);
+	late final Translations$aiFind$zh_CN aiFind = Translations$aiFind$zh_CN.internal(_root);
 	late final Translations$comicList$zh_CN comicList = Translations$comicList$zh_CN.internal(_root);
 	late final Translations$comicEntry$zh_CN comicEntry = Translations$comicEntry$zh_CN.internal(_root);
 	late final Translations$comicFollow$zh_CN comicFollow = Translations$comicFollow$zh_CN.internal(_root);
@@ -4378,6 +4379,81 @@ class Translations$stats$zh_CN {
 	String hoursMinutes({required Object h, required Object m}) => '${h} 小时 ${m} 分钟';
 }
 
+// Path: aiFind
+class Translations$aiFind$zh_CN {
+	Translations$aiFind$zh_CN.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// zh-CN: 'AI 找漫画'
+	String get title => 'AI 找漫画';
+
+	/// zh-CN: '说说你想看什么'
+	String get welcome => '说说你想看什么';
+
+	/// zh-CN: '也可以上传截图，问这是哪部漫画。只推荐你的漫画源里能看的'
+	String get welcomeHint => '也可以上传截图，问这是哪部漫画。只推荐你的漫画源里能看的';
+
+	/// zh-CN: '轻松的校园恋爱，已完结'
+	String get example1 => '轻松的校园恋爱，已完结';
+
+	/// zh-CN: '剧情烧脑的悬疑漫画'
+	String get example2 => '剧情烧脑的悬疑漫画';
+
+	/// zh-CN: '讲打排球的热血漫画'
+	String get example3 => '讲打排球的热血漫画';
+
+	/// zh-CN: '想看什么样的漫画？'
+	String get hint => '想看什么样的漫画？';
+
+	/// zh-CN: '图片'
+	String get image => '图片';
+
+	/// zh-CN: '添加图片'
+	String get addImage => '添加图片';
+
+	/// zh-CN: '移除图片'
+	String get removeImage => '移除图片';
+
+	/// zh-CN: '图片不能超过 10 MB'
+	String get imageTooLarge => '图片不能超过 10 MB';
+
+	/// zh-CN: '发送'
+	String get send => '发送';
+
+	/// zh-CN: '停止'
+	String get stop => '停止';
+
+	/// zh-CN: '重新开始'
+	String get startOver => '重新开始';
+
+	/// zh-CN: '正在找…'
+	String get thinking => '正在找…';
+
+	/// zh-CN: '查资料库：$query'
+	String stepDatabase({required Object query}) => '查资料库：${query}';
+
+	/// zh-CN: '联网搜索：$query'
+	String stepWeb({required Object query}) => '联网搜索：${query}';
+
+	/// zh-CN: '在漫画源里找：$query'
+	String stepSources({required Object query}) => '在漫画源里找：${query}';
+
+	/// zh-CN: '没有完成查找'
+	String get failed => '没有完成查找';
+
+	/// zh-CN: '已停止'
+	String get stopped => '已停止';
+
+	/// zh-CN: '连接中断了'
+	String get disconnected => '连接中断了';
+
+	/// zh-CN: '来源：$name'
+	String source({required Object name}) => '来源：${name}';
+}
+
 // Path: comicList
 class Translations$comicList$zh_CN {
 	Translations$comicList$zh_CN.internal(this._root);
@@ -6805,6 +6881,28 @@ extension on Translations {
 			'stats.lessThanMinute' => '不到 1 分钟',
 			'stats.minutes' => ({required Object m}) => '${m} 分钟',
 			'stats.hoursMinutes' => ({required Object h, required Object m}) => '${h} 小时 ${m} 分钟',
+			'aiFind.title' => 'AI 找漫画',
+			'aiFind.welcome' => '说说你想看什么',
+			'aiFind.welcomeHint' => '也可以上传截图，问这是哪部漫画。只推荐你的漫画源里能看的',
+			'aiFind.example1' => '轻松的校园恋爱，已完结',
+			'aiFind.example2' => '剧情烧脑的悬疑漫画',
+			'aiFind.example3' => '讲打排球的热血漫画',
+			'aiFind.hint' => '想看什么样的漫画？',
+			'aiFind.image' => '图片',
+			'aiFind.addImage' => '添加图片',
+			'aiFind.removeImage' => '移除图片',
+			'aiFind.imageTooLarge' => '图片不能超过 10 MB',
+			'aiFind.send' => '发送',
+			'aiFind.stop' => '停止',
+			'aiFind.startOver' => '重新开始',
+			'aiFind.thinking' => '正在找…',
+			'aiFind.stepDatabase' => ({required Object query}) => '查资料库：${query}',
+			'aiFind.stepWeb' => ({required Object query}) => '联网搜索：${query}',
+			'aiFind.stepSources' => ({required Object query}) => '在漫画源里找：${query}',
+			'aiFind.failed' => '没有完成查找',
+			'aiFind.stopped' => '已停止',
+			'aiFind.disconnected' => '连接中断了',
+			'aiFind.source' => ({required Object name}) => '来源：${name}',
 			'comicList.defaultTitle' => '漫画列表',
 			'comicList.missingSource' => '缺少插件来源，无法加载列表',
 			'comicList.reload' => '重新加载',

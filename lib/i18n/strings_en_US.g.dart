@@ -65,6 +65,7 @@ class TranslationsEnUs extends Translations with BaseTranslations<AppLocale, Tra
 	@override late final _Translations$searchResult$en_US searchResult = _Translations$searchResult$en_US._(_root);
 	@override late final _Translations$searchBookmark$en_US searchBookmark = _Translations$searchBookmark$en_US._(_root);
 	@override late final _Translations$stats$en_US stats = _Translations$stats$en_US._(_root);
+	@override late final _Translations$aiFind$en_US aiFind = _Translations$aiFind$en_US._(_root);
 	@override late final _Translations$comicList$en_US comicList = _Translations$comicList$en_US._(_root);
 	@override late final _Translations$comicEntry$en_US comicEntry = _Translations$comicEntry$en_US._(_root);
 	@override late final _Translations$comicFollow$en_US comicFollow = _Translations$comicFollow$en_US._(_root);
@@ -1660,6 +1661,37 @@ class _Translations$stats$en_US extends Translations$stats$zh_CN {
 	@override String get lessThanMinute => 'Under 1 min';
 	@override String minutes({required Object m}) => '${m} min';
 	@override String hoursMinutes({required Object h, required Object m}) => '${h} h ${m} min';
+}
+
+// Path: aiFind
+class _Translations$aiFind$en_US extends Translations$aiFind$zh_CN {
+	_Translations$aiFind$en_US._(TranslationsEnUs root) : this._root = root, super.internal(root);
+
+	final TranslationsEnUs _root; // ignore: unused_field
+
+	// Translations
+	@override String get title => 'Find with AI';
+	@override String get welcome => 'Describe what you want to read';
+	@override String get welcomeHint => 'You can also upload a screenshot and ask what it is. Only comics available in your sources are suggested';
+	@override String get example1 => 'A light school romance, completed';
+	@override String get example2 => 'A mind-bending mystery';
+	@override String get example3 => 'An exciting story about volleyball';
+	@override String get hint => 'What would you like to read?';
+	@override String get image => 'Picture';
+	@override String get addImage => 'Add a picture';
+	@override String get removeImage => 'Remove picture';
+	@override String get imageTooLarge => 'Pictures must be 10 MB or smaller';
+	@override String get send => 'Send';
+	@override String get stop => 'Stop';
+	@override String get startOver => 'Start over';
+	@override String get thinking => 'Searching…';
+	@override String stepDatabase({required Object query}) => 'Manga database: ${query}';
+	@override String stepWeb({required Object query}) => 'Web search: ${query}';
+	@override String stepSources({required Object query}) => 'Your sources: ${query}';
+	@override String get failed => 'The search did not finish';
+	@override String get stopped => 'Stopped';
+	@override String get disconnected => 'The connection was lost';
+	@override String source({required Object name}) => 'Source: ${name}';
 }
 
 // Path: comicList
@@ -3478,6 +3510,28 @@ extension on TranslationsEnUs {
 			'stats.lessThanMinute' => 'Under 1 min',
 			'stats.minutes' => ({required Object m}) => '${m} min',
 			'stats.hoursMinutes' => ({required Object h, required Object m}) => '${h} h ${m} min',
+			'aiFind.title' => 'Find with AI',
+			'aiFind.welcome' => 'Describe what you want to read',
+			'aiFind.welcomeHint' => 'You can also upload a screenshot and ask what it is. Only comics available in your sources are suggested',
+			'aiFind.example1' => 'A light school romance, completed',
+			'aiFind.example2' => 'A mind-bending mystery',
+			'aiFind.example3' => 'An exciting story about volleyball',
+			'aiFind.hint' => 'What would you like to read?',
+			'aiFind.image' => 'Picture',
+			'aiFind.addImage' => 'Add a picture',
+			'aiFind.removeImage' => 'Remove picture',
+			'aiFind.imageTooLarge' => 'Pictures must be 10 MB or smaller',
+			'aiFind.send' => 'Send',
+			'aiFind.stop' => 'Stop',
+			'aiFind.startOver' => 'Start over',
+			'aiFind.thinking' => 'Searching…',
+			'aiFind.stepDatabase' => ({required Object query}) => 'Manga database: ${query}',
+			'aiFind.stepWeb' => ({required Object query}) => 'Web search: ${query}',
+			'aiFind.stepSources' => ({required Object query}) => 'Your sources: ${query}',
+			'aiFind.failed' => 'The search did not finish',
+			'aiFind.stopped' => 'Stopped',
+			'aiFind.disconnected' => 'The connection was lost',
+			'aiFind.source' => ({required Object name}) => 'Source: ${name}',
 			'comicList.defaultTitle' => 'Comic List',
 			'comicList.missingSource' => 'Missing plugin source, cannot load list',
 			'comicList.reload' => 'Reload',

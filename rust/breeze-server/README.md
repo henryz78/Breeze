@@ -24,6 +24,8 @@ cargo run -p breeze-server -- --host 0.0.0.0 --port 8080 --data-dir ./breeze_dat
 | — | `BREEZE_TRUST_PROXY=1` | 关 | 登录限制按 `X-Forwarded-For` 的最后一个地址计算；仅适合前面有反向代理的部署 |
 | — | `BREEZE_DOWNLOAD_TARGET` | `server` | `device` 时下载由浏览器存到用户的设备，服务端拒绝落盘 |
 | — | `BREEZE_CACHE_LIMIT_MB` | 无 | 图片缓存上限（MB），与网页设置取较小的 |
+| — | `BREEZE_AI_BASE_URL`、`BREEZE_AI_KEY`、`BREEZE_AI_MODEL` | 无 | 三项都设置后启用「AI 找漫画」，接口需兼容 OpenAI Chat Completions |
+| — | `BREEZE_TAVILY_KEY` | 无 | 「AI 找漫画」联网搜索用的 Tavily 密钥 |
 
 启动时：
 

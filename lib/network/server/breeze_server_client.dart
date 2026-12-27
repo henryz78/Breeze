@@ -1051,6 +1051,37 @@ class BreezeServerClient {
     return response;
   }
 
+  // ---------------- AI 找漫画 ----------------
+
+  /// `POST /api/v1/ai/find`：边查边返回事件，取消订阅即停止查找。
+  Future<Stream<Map<String, dynamic>>> findComics(
+    Map<String, dynamic> body,
+  ) async {
+    final request =
+        http.Request('POST', _requireUri('$breezeServerApiPrefix/ai/find'))
+          ..headers['content-type'] = 'application/json; charset=utf-8'
+          ..body = jsonEncode(body);
+    // 超时只管到开始响应为止；图片较大时上传需要时间。
+    final response = await _http.send(request).timeout(pluginTimeout);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final error = await response.stream.toBytes().timeout(requestTimeout);
+      throw BreezeServerException(
+        _describeFailure(response.statusCode, error),
+        statusCode: response.statusCode,
+      );
+    }
+    const prefix = 'data:';
+    return response.stream
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .where((line) => line.startsWith(prefix))
+        .map(
+          (line) => Map<String, dynamic>.from(
+            jsonDecode(line.substring(prefix.length)) as Map,
+          ),
+        );
+  }
+
   // ---------------- 下载队列 ----------------
 
   /// `GET /api/v1/downloads/tasks`

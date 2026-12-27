@@ -2,6 +2,8 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:zephyr/config/router/router.gr.dart' show AiFindRoute;
+import 'package:zephyr/page/ai_find/ai_find.dart';
 import 'package:zephyr/provider/plugin_registry_provider.dart';
 import 'package:zephyr/network/http/plugin/unified_comic_plugin.dart';
 import 'package:zephyr/page/search/cubit/search_cubit.dart';
@@ -122,6 +124,14 @@ class _SearchBarState extends ConsumerState<SearchBar> {
               ),
             ),
             const SizedBox(width: 6),
+            if (widget.aggregateMode && aiFindAvailable) ...[
+              CalmIconButton(
+                icon: Icons.auto_awesome_rounded,
+                tooltip: t.aiFind.title,
+                onPressed: () => context.pushRoute(const AiFindRoute()),
+              ),
+              const SizedBox(width: 6),
+            ],
             CalmIconButton(
               icon: Icons.tune_rounded,
               tooltip: widget.aggregateMode
