@@ -384,6 +384,35 @@ async fn looks_up_comics_before_naming_them() {
 }
 
 #[tokio::test]
+async fn filters_by_length_and_marks_recommended_comics() {
+    let database = json!({ "tags": ["恋爱"], "max_volumes": 2 });
+    let results = json!({ "reply": "没有", "picks": [] });
+    let (state, requests) = state_with_replies(vec![
+        json!({ "tool_calls": [
+            call("a", "search_database", database),
+            call("b", "search_sources", json!({ "titles": ["堀与宫村"] })),
+        ] }),
+        json!({ "tool_calls": [call("c", "show_results", results)] }),
+    ])
+    .await;
+    common::install_script(&state, "ai-source", SOURCE_SCRIPT).await;
+    let mut body = ask("短一点的");
+    body["shown"] = json!([{ "source": "ai-source", "id": "real" }]);
+
+    find(&state, body).await;
+    let requests = requests.lock().unwrap();
+    let messages = requests.last().unwrap().2["messages"].as_array().unwrap();
+    let output = |index: usize| -> Value {
+        serde_json::from_str(messages[index]["content"].as_str().unwrap()).unwrap()
+    };
+    // 资料库里的那部有 16 册。
+    assert_eq!(output(3)["items"], json!([]));
+    let matches = output(4)["results"][0]["matches"].clone();
+    assert_eq!(matches[0]["recommended"], true, "{matches}");
+    assert_eq!(matches[1]["recommended"], false, "{matches}");
+}
+
+#[tokio::test]
 async fn hands_back_picks_with_unwanted_tags() {
     let finish = |id: &str, avoid: Value, picks: Value| {
         let args = json!({ "reply": "结果", "avoid": avoid, "picks": picks });

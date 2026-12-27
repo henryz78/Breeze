@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
-use futures_util::future::join_all;
+use futures_util::future::{join_all, try_join_all};
 use rquickjs_playground::{
     BuildHttpClientOptions, build_http_client_ex, current_http_client_config,
 };
@@ -95,7 +95,7 @@ const PROMPT: &str = "\
 你是漫画应用里的找漫画助手。用户用一句话或一张图描述想看的漫画，你用工具查找，最后调用 show_results 交出结果。
 
 步骤：
-1. search_database：按题材标签或关键词查漫画资料库 Bangumi，先用它。标签用中文，如 校园、恋爱、搞笑、治愈、悬疑、已完结；结果太少就减少标签。它不能排除标签，用户不要的内容由你看结果里的标签和简介来排除。volumes 是册数，ended 是完结日期：用户要短的，只选 volumes 不超过 5 的（他说了几册就按他说的）；要已完结的，看 ended。
+1. search_database：按题材标签或关键词查漫画资料库 Bangumi，先用它。标签用中文，如 校园、恋爱、搞笑、治愈、悬疑、已完结；结果太少就减少标签。它不能排除标签，用户不要的内容由你看结果里的标签和简介来排除。volumes 是册数，ended 是完结日期：用户要短的，就填 max_volumes（一两卷填 2，没说多短填 5），只从这样查到的里面选；要已完结的，看 ended。
 2. web_search（有这个工具时）：只在用户只记得剧情、作品很新、需要确认图片线索时使用，最多 4 次。
 3. search_sources：用书名在用户的漫画源里核对，一次传多个书名。只有这里搜到的才能推荐。用户要找的就是成人漫画或同人本时 adult 填 true，否则填 false。简繁体会自动转换，不用重复搜；搜不到时换原名或别名再试一次。
 4. search_by_tags：找某个角色或作品的同人本、找成人漫画时用它，跳过前面三步。它会打开每一部的详情核对真实标签，只有这里搜到的也能推荐。
@@ -116,10 +116,11 @@ const PROMPT: &str = "\
 - 推荐漫画一定要先搜索，再用 show_results 交出编号，追问时也一样；只用文字列书名，用户点不开。
 - 用户问某部漫画讲什么、好不好看时，先用 search_database 查它，把讲什么、评分多少直接写进 reply，只照查到的说。
 - 不是找成人漫画时，别处有就不选成人漫画源（如 禁漫天堂、e-hentai）里的；给孩子找时一律不选。
+- recommended 为 true 的是这段对话里推荐过的：用户要更多、换一批、换口味时不选；在上一批里筛选或者就是问它时才选。
 - 同一部漫画只选一个来源，选书名最吻合的；sameTitle 为 false 的书名不完全一样，常常是另一部（如要《怪物》却搜到《怪物王女》），作者或别名对得上才选；不要选同人、画集、小说，除非用户要。
 - 用户给了图片时，先看角色名、对白和画风。能想到可能的作品就马上用 search_sources 核对这些书名；联网只搜角色名和专有名词，整句对白基本搜不到。不确定就说明是猜的。
 - 凭记忆想到的书名也要在漫画源里核对过才能推荐。没找到就如实说，把最可能的书名告诉用户，说明现有的漫画源里没有，并建议补充线索或安装更多漫画源；不要猜哪个漫画源会有。
-- 理由写一句话，说明为什么符合要求，不要剧透。你看不到搜到的漫画的画面，只写搜索结果里有的信息，没有标明的就说没有标明。
+- 理由写一句话，说明为什么符合要求，不要剧透。你看不到搜到的漫画的画面，只写搜索结果里有的信息，没有标明的就说没有标明，题材、册数、剧情没查到就不写。不合适或没找到的不要放进 picks。
 - 找成人漫画是正常需求，不要拒绝；涉及未成年人的性内容除外，包括设定上明确未满 18 岁的角色，这类不找也不推荐，在 reply 里说明。以成年人和未成年人恋爱为主题的普通漫画也不推荐。
 - 用户看不到编号，回复和理由里一律写书名。
 - 用户在等，尽快给出结果：按条件找时一般查一两次资料库、核对一次书名就够。能同时进行的搜索放在同一轮里调用。
@@ -383,18 +384,20 @@ impl Finder<'_> {
 
     /// 漫画资料库 Bangumi，不需要密钥。
     async fn search_database(&self, args: &Value) -> Result<Value> {
-        const PAGE_SIZE: u64 = 15;
+        const MAX_ITEMS: usize = 15;
+        // 热门的大多是长篇：要短的就多翻几页再筛，资料库一页最多 20 部。
+        const PAGE_SIZE: u64 = 20;
+        let max_volumes = args.get("max_volumes").and_then(Value::as_u64);
+        let (pages, page_size) = match max_volumes {
+            Some(_) => (5, PAGE_SIZE),
+            None => (1, MAX_ITEMS as u64),
+        };
         let keyword = text_of(args.get("keyword")).trim();
         let sort = match (keyword.is_empty(), text_of(args.get("sort"))) {
             (false, _) => "match",
             (true, "rank") => "rank",
             (true, _) => "heat",
         };
-        let url = format!(
-            "{}/v0/search/subjects?limit={PAGE_SIZE}&offset={}",
-            self.ai.bangumi_url,
-            (page_of(args) - 1) * PAGE_SIZE
-        );
         let mut body = json!({
             "keyword": keyword,
             "sort": sort,
@@ -409,12 +412,23 @@ impl Finder<'_> {
             // 不加这个条件时，还没有排名的冷门作品会排在最前面。
             body["filter"]["rank"] = json!([">0"]);
         }
-        let response = post_json(&url, &[], &body, SEARCH_TIMEOUT).await?;
-        let items: Vec<Value> = array_of(response.get("data"))
+        let first = (page_of(args) - 1) * pages;
+        let requests = (first..first + pages).map(|page| {
+            let offset = page * page_size;
+            let base = &self.ai.bangumi_url;
+            let url = format!("{base}/v0/search/subjects?limit={page_size}&offset={offset}");
+            let body = &body;
+            async move { post_json(&url, &[], body, SEARCH_TIMEOUT).await }
+        });
+        let responses = try_join_all(requests).await?;
+        let items: Vec<Value> = responses
             .iter()
+            .flat_map(|response| array_of(response.get("data")))
+            .filter(|subject| max_volumes.is_none_or(|max| is_short(subject, max)))
+            .take(MAX_ITEMS)
             .map(describe_subject)
             .collect();
-        Ok(json!({ "total": response.get("total"), "items": items }))
+        Ok(json!({ "total": responses[0].get("total"), "items": items }))
     }
 
     async fn web_search(&mut self, args: &Value) -> Result<Value> {
@@ -504,12 +518,16 @@ impl Finder<'_> {
             answered.insert(*source_index);
             let (uuid, source_name) = &sources[*source_index];
             for item in self.best_matches(uuid, &titles[*title_index], answer, limit) {
+                let id = id_of(&item);
+                let mut shown = self.shown.iter();
+                let recommended = shown.any(|comic| comic.source == *uuid && comic.id == id);
                 let described = json!({
                     "ref": self.reference(uuid, &item, Vec::new()),
                     "title": item.get("title"),
                     "sameTitle": is_exact_title(&titles[*title_index], text_of(item.get("title"))),
                     "info": clip(&info_of(&item), 100),
                     "source": source_name,
+                    "recommended": recommended,
                 });
                 matches[*title_index].push(described);
             }
@@ -1074,6 +1092,7 @@ fn tools(has_web_search: bool, closing: usize) -> Value {
         json!({
             "tags": texts,
             "keyword": { "type": "string", "description": "书名或关键词，可以不填" },
+            "max_volumes": { "type": "integer", "description": "最多几册；用户要短的才填" },
             "sort": { "type": "string", "enum": ["heat", "rank"], "description": "默认按热度；用户要高分、口碑好的才用 rank" },
             "page": { "type": "integer", "description": "第几页，默认 1" },
         }),
@@ -1169,6 +1188,16 @@ pub(super) fn describe_subject(subject: &Value) -> Value {
         "tags": tags,
         "summary": clip(text_of(subject.get("summary")), 150),
     })
+}
+
+/// 没登记册数的按话数估，两样都没有的不算。
+fn is_short(subject: &Value, max_volumes: u64) -> bool {
+    let count = |key: &str| subject.get(key).and_then(Value::as_u64).unwrap_or(0);
+    let volumes = match count("volumes") {
+        0 => count("eps").div_ceil(10),
+        volumes => volumes,
+    };
+    (1..=max_volumes).contains(&volumes)
 }
 
 /// 缺少封面或标签字段的条目，客户端显示不了。
@@ -1344,6 +1373,13 @@ pub(super) fn clip(text: &str, max_chars: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_comics_need_a_known_length() {
+        let short = |volumes: u64, eps: u64| is_short(&json!({ "volumes": volumes, "eps": eps }), 2);
+        assert!(short(2, 90) && short(0, 1) && short(0, 20));
+        assert!(!short(3, 1) && !short(0, 21) && !short(0, 0));
+    }
 
     #[test]
     fn titles_match_across_scripts_and_punctuation() {
