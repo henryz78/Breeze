@@ -293,6 +293,10 @@ async fn uses_the_taste_and_remembers_preferences() {
             "source": "tag-source",
             "comicId": id.to_string(),
             "title": format!("收藏 {id}"),
+            "description": "",
+            "cover": {},
+            "creator": {},
+            "titleMeta": [],
             "metadata": [
                 { "type": "tags", "name": "标签", "value": [{ "name": "纯爱" }] },
                 { "type": "author", "name": "作者", "value": [{ "name": "某作者" }] },

@@ -59,10 +59,14 @@ pub fn reading(db: &Db) -> Result<(Value, Vec<ShownComic>)> {
         if weight == 1 && number("chapterOrder") <= 1 && number("pageIndex") <= 2 {
             continue;
         }
-        for tag in tags_of(comic) {
+        // 这一列存的是 JSON 文本。
+        let text = text_of(comic.get("metadata"));
+        let metadata: Value = serde_json::from_str(text).unwrap_or_default();
+        let info = json!({ "metadata": metadata });
+        for tag in tags_of(&info) {
             *tags.entry(tag).or_insert(0) += weight;
         }
-        for author in authors_of(comic) {
+        for author in authors_of(&info) {
             *authors.entry(author).or_insert(0) += weight;
         }
         let title = clip(text_of(comic.get("title")), 60);
@@ -83,8 +87,8 @@ pub fn reading(db: &Db) -> Result<(Value, Vec<ShownComic>)> {
     Ok((profile, known))
 }
 
-fn authors_of(comic: &Value) -> Vec<String> {
-    array_of(comic.get("metadata"))
+fn authors_of(info: &Value) -> Vec<String> {
+    array_of(info.get("metadata"))
         .iter()
         .filter(|entry| {
             let kind = text_of(entry.get("type"));
