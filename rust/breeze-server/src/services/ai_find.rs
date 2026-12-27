@@ -21,8 +21,11 @@ use crate::db::plugins;
 use crate::services::plugin_runtime::PluginService;
 use crate::state::AppState;
 
-/// 最多请求模型几次，避免一直查下去。
-const MAX_ROUNDS: usize = 8;
+/// 查找阶段最多几轮、多久；到了就收尾，不让用户一直等。
+const MAX_ROUNDS: usize = 5;
+const SEARCH_TIME: Duration = Duration::from_secs(40);
+/// 收尾最多几轮：先核对一次猜到的书名，再交结果；模型不照做时多给一次机会。
+const CLOSING_ROUNDS: usize = 3;
 /// 一次最多核对几个书名。
 const MAX_TITLES: usize = 8;
 const MAX_SOURCE_CALLS: usize = 16;
@@ -47,8 +50,8 @@ const PROMPT: &str = "\
 要求：
 - 一般推荐 3 到 8 部；用户在找某一部特定的漫画时，只给最像的。
 - 同一部漫画只选一个来源，选书名最吻合的；不要选同人、画集、小说，除非用户要。
-- 用户给了图片时，先看对白文字、角色名和画面里的线索，再搜索确认；不确定就说明不确定。
-- 不要凭记忆推荐。没找到就如实说，并建议用户补充什么线索。
+- 用户给了图片时，先看角色名、对白和画风。能想到可能的作品就马上用 search_sources 核对这些书名；联网只搜角色名和专有名词，整句对白基本搜不到。不确定就说明是猜的。
+- 凭记忆想到的书名也要在漫画源里核对过才能推荐。没找到就如实说，并建议用户补充什么线索。
 - 理由写一句话，说明为什么符合要求，不要剧透。
 - 用户在等，尽快给出结果：按条件找时一般查一两次资料库、核对一次书名就够。能同时进行的搜索放在同一轮里调用。
 - 资料库的结果里已经有评分、标签和简介，不要再逐部去查。
@@ -157,16 +160,22 @@ pub async fn run(
     })];
     messages.extend(request.messages.iter().map(FindMessage::to_chat));
 
+    let started = Instant::now();
     let mut reminded = false;
-    for round in 1..=MAX_ROUNDS {
-        let is_last = round == MAX_ROUNDS;
-        if is_last {
-            messages.push(json!({
-                "role": "user",
-                "content": "搜索次数用完了，请用已有的结果调用 show_results。",
-            }));
+    let mut round = 0;
+    let mut closing = 0;
+    while closing < CLOSING_ROUNDS {
+        round += 1;
+        if round > MAX_ROUNDS || started.elapsed() > SEARCH_TIME {
+            closing += 1;
+            let content = if closing == 1 {
+                "查找时间到了。还有猜到但没核对的书名，就用 search_sources 核对这一次；否则直接调用 show_results。"
+            } else {
+                "搜索已经结束，请用已有的结果调用 show_results。"
+            };
+            messages.push(json!({ "role": "user", "content": content }));
         }
-        let message = finder.chat(&messages, is_last).await?;
+        let message = finder.chat(&messages, closing).await?;
         let text = text_of(message.get("content")).trim().to_string();
         let calls = message
             .get("tool_calls")
@@ -178,7 +187,7 @@ pub async fn run(
 
         if calls.is_empty() {
             // 有的模型会直接用文字列出书名，那样用户点不开。
-            if !finder.found.is_empty() && !reminded && !is_last {
+            if !finder.found.is_empty() && !reminded && closing < CLOSING_ROUNDS {
                 reminded = true;
                 messages.push(json!({
                     "role": "user",
@@ -200,6 +209,9 @@ pub async fn run(
                     Ok(result) => return Ok(result),
                     Err(error) => Err(error),
                 }
+            } else if closing > 1 || (closing == 1 && name != "search_sources") {
+                // 有的模型会调用这一轮没有提供的工具。
+                Err(anyhow!("搜索已经结束，请调用 show_results"))
             } else {
                 let step = json!({ "type": "step", "tool": name, "query": query_text(&args) });
                 let _ = events.send(step).await;
@@ -217,11 +229,11 @@ pub async fn run(
             }));
         }
     }
-    bail!("AI 查了 {MAX_ROUNDS} 轮还没有给出结果")
+    bail!("AI 没有给出结果")
 }
 
 impl Finder<'_> {
-    async fn chat(&self, messages: &[Value], is_last: bool) -> Result<Map<String, Value>> {
+    async fn chat(&self, messages: &[Value], closing: usize) -> Result<Map<String, Value>> {
         let url = format!("{}/chat/completions", self.ai.base_url);
         let headers = [
             ("authorization", format!("Bearer {}", self.ai.api_key)),
@@ -230,7 +242,7 @@ impl Finder<'_> {
         let body = json!({
             "model": self.ai.model,
             "messages": messages,
-            "tools": tools(self.ai.tavily_key.is_some(), is_last),
+            "tools": tools(self.ai.tavily_key.is_some(), closing),
         });
         let mut response = post_json(&url, &headers, &body, CHAT_TIMEOUT)
             .await
@@ -479,8 +491,8 @@ fn has_title(answer: &Value, title: &str) -> bool {
         .any(|item| same_title(title, text_of(item.get("title"))))
 }
 
-/// 最后一轮只留 `show_results`。
-fn tools(has_web_search: bool, is_last: bool) -> Value {
+/// 收尾第一轮只留 `search_sources` 与 `show_results`，之后只留 `show_results`。
+fn tools(has_web_search: bool, closing: usize) -> Value {
     let tool = |name: &str, description: &str, required: &[&str], properties: Value| {
         json!({
             "type": "function",
@@ -515,7 +527,16 @@ fn tools(has_web_search: bool, is_last: bool) -> Value {
             },
         }),
     )];
-    if is_last {
+    if closing > 1 {
+        return Value::Array(tools);
+    }
+    tools.push(tool(
+        "search_sources",
+        "用书名在用户的漫画源里搜索，一次最多 8 个书名，返回可用于 show_results 的编号。",
+        &["titles"],
+        json!({ "titles": texts }),
+    ));
+    if closing == 1 {
         return Value::Array(tools);
     }
     tools.push(tool(
@@ -537,12 +558,6 @@ fn tools(has_web_search: bool, is_last: bool) -> Value {
             json!({ "query": { "type": "string" } }),
         ));
     }
-    tools.push(tool(
-        "search_sources",
-        "用书名在用户的漫画源里搜索，一次最多 8 个书名，返回可用于 show_results 的编号。",
-        &["titles"],
-        json!({ "titles": texts }),
-    ));
     Value::Array(tools)
 }
 

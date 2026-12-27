@@ -213,12 +213,20 @@ async fn recommends_only_comics_found_in_the_sources() {
 }
 
 #[tokio::test]
-async fn sends_the_picture_and_stops_after_the_last_round() {
+async fn sends_the_picture_and_wraps_up_in_time() {
     let search = json!({ "tool_calls": [call("a", "web_search", json!({ "query": "x" }))] });
-    let (state, requests) = state_with_replies(vec![search; 20]).await;
+    // 第一次查找：收尾时仍想搜索，最后一次机会才交结果；第二次查找：始终不交结果。
+    let mut replies = vec![search; 15];
+    let results = json!({ "reply": "没有认出来", "picks": [] });
+    let answer = json!({ "tool_calls": [call("b", "show_results", results)] });
+    replies.insert(7, answer);
+    let (state, requests) = state_with_replies(replies).await;
     let mut body = ask("");
     body["messages"][0]["image"] = json!("data:image/png;base64,AAAA");
 
+    let events = find(&state, body.clone()).await;
+    assert_eq!(events.len(), 6, "{events:?}");
+    assert_eq!(events[5]["result"]["reply"], "没有认出来");
     let events = find(&state, body).await;
     assert_eq!(events.last().unwrap()["type"], "error");
     let requests = requests.lock().unwrap();
@@ -227,11 +235,12 @@ async fn sends_the_picture_and_stops_after_the_last_round() {
         .filter(|(path, ..)| path == "/v1/chat/completions")
         .map(|(_, _, body)| body)
         .collect();
-    assert_eq!(chats.len(), 8);
+    assert_eq!(chats.len(), 16);
     // 联网搜索另有上限。
     let web_searches = requests.iter().filter(|(path, ..)| path == "/search");
-    assert_eq!(web_searches.count(), 4);
+    assert_eq!(web_searches.count(), 8);
     assert_eq!(chats[0]["tools"].as_array().unwrap().len(), 4);
+    assert_eq!(chats[5]["tools"].as_array().unwrap().len(), 2);
     assert_eq!(chats[7]["tools"].as_array().unwrap().len(), 1);
     let content = &chats[0]["messages"][1]["content"];
     assert_eq!(content[1]["image_url"]["url"], "data:image/png;base64,AAAA");
