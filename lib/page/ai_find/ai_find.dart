@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:zephyr/database/plugin_config.dart';
 import 'package:zephyr/page/search_result/models/unified_plugin_search.dart';
 import 'package:zephyr/util/json/json_value.dart';
 import 'package:zephyr/widgets/comic_entry/models/unified_comic_list_item_mapper.dart';
@@ -8,6 +9,21 @@ import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.da
 
 /// 服务器是否配置了 AI；由登录状态接口告知，没有配置时不显示入口。
 bool aiFindAvailable = false;
+
+/// 用户的长期偏好，每行一条；AI 听到会自己记，用户也可以改。
+///
+/// 服务器用同一个名字读写，见 `ai_taste.rs`；会随完整备份导出。
+abstract final class AiTaste {
+  static const String _configName = 'breeze.ai_taste';
+
+  static Future<String> load() async {
+    final text = await loadPluginConfigValueJson(_configName, 'notes', '');
+    return '${(jsonDecode(text) as Map)['value'] ?? ''}';
+  }
+
+  static Future<void> save(String notes) =>
+      savePluginConfigValue(_configName, 'notes', notes.trim());
+}
 
 /// 推荐的一部漫画。
 class AiFindPick {
@@ -35,6 +51,9 @@ class AiFindTurn {
   final List<({String tool, String query})> steps = [];
   String? reply;
   List<AiFindPick> picks = const [];
+
+  /// 这次新记住的长期偏好，没有时为空。
+  String remembered = '';
   String? error;
 
   bool get isRunning => reply == null && error == null;
@@ -64,6 +83,7 @@ class AiFindTurn {
               tags: [for (final tag in asJsonList(pick['tags'])) '$tag'],
             ),
         ];
+        remembered = '${result['remembered'] ?? ''}';
         reply = '${result['reply']}';
     }
   }

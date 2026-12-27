@@ -19,6 +19,7 @@ const _result = {
   'type': 'result',
   'result': {
     'reply': '找到一部',
+    'remembered': '不看 NTR',
     'picks': [
       {
         'source': 'plugin-a',
@@ -147,6 +148,7 @@ void main() {
     unawaited(connections.last.close());
     await settle();
     expect(find.text('中文 · 純愛'), findsOneWidget);
+    expect(find.text(t.aiFind.remembered(note: '不看 NTR')), findsOneWidget);
     await tester.ensureVisible(find.text(t.aiFind.more));
     await tester.tap(find.text(t.aiFind.more));
     await settle();

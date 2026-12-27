@@ -8,6 +8,7 @@ use axum::extract::{Request, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
+use breeze_core::db::repos;
 use breeze_server::app;
 use breeze_server::config::AiConfig;
 use serde_json::{Value, json};
@@ -274,6 +275,57 @@ async fn finds_by_the_real_tags_and_skips_shown_comics() {
 }
 
 #[tokio::test]
+async fn uses_the_taste_and_remembers_preferences() {
+    let search = json!({ "names": ["流萤"] });
+    let results = json!({ "reply": "好", "picks": [], "remember": "不看 NTR" });
+    let finish = json!({ "tool_calls": [call("c", "show_results", results)] });
+    let (state, requests) = state_with_replies(vec![
+        json!({ "tool_calls": [call("a", "get_reading_taste", json!({}))] }),
+        json!({ "tool_calls": [call("b", "search_by_tags", search)] }),
+        finish.clone(),
+        finish,
+    ])
+    .await;
+    common::install_script(&state, "tag-source", TAG_SOURCE_SCRIPT).await;
+    for id in 1..=3 {
+        let favorite = json!({
+            "uniqueKey": format!("tag-source:{id}"),
+            "source": "tag-source",
+            "comicId": id.to_string(),
+            "title": format!("收藏 {id}"),
+            "metadata": [
+                { "type": "tags", "name": "标签", "value": [{ "name": "纯爱" }] },
+                { "type": "author", "name": "作者", "value": [{ "name": "某作者" }] },
+            ],
+        });
+        repos::favorites::put(state.db.handle(), &favorite).unwrap();
+    }
+
+    let events = find(&state, ask("按我的口味推荐")).await;
+    let result = &events.last().unwrap()["result"];
+    assert_eq!(result["remembered"], "不看 NTR", "{events:?}");
+    // 已经记过的不重复记。
+    let events = find(&state, ask("再来")).await;
+    assert_eq!(events.last().unwrap()["result"]["remembered"], "");
+
+    let requests = requests.lock().unwrap();
+    let output = |index: usize| -> Value {
+        let messages = requests[index].2["messages"].as_array().unwrap();
+        serde_json::from_str(messages.last().unwrap()["content"].as_str().unwrap()).unwrap()
+    };
+    let taste = output(1);
+    assert_eq!(taste["count"], 3, "{taste}");
+    assert_eq!(taste["tags"], json!(["纯爱×6"]));
+    assert_eq!(taste["authors"], json!(["某作者×6"]));
+    // 收藏过的不再推荐。
+    let matches = output(2)["matches"].clone();
+    assert_eq!(matches.as_array().unwrap().len(), 1, "{matches}");
+    let prompt = |index: usize| requests[index].2["messages"][0]["content"].to_string();
+    assert!(!prompt(0).contains("长期偏好，默认"));
+    assert!(prompt(3).contains("不看 NTR"));
+}
+
+#[tokio::test]
 async fn sends_the_picture_and_wraps_up_in_time() {
     let search = json!({ "tool_calls": [call("a", "web_search", json!({ "query": "x" }))] });
     // 第一次查找：收尾时仍想搜索，最后一次机会才交结果；第二次查找：始终不交结果。
@@ -300,7 +352,7 @@ async fn sends_the_picture_and_wraps_up_in_time() {
     // 联网搜索另有上限。
     let web_searches = requests.iter().filter(|(path, ..)| path == "/search");
     assert_eq!(web_searches.count(), 8);
-    assert_eq!(chats[0]["tools"].as_array().unwrap().len(), 5);
+    assert_eq!(chats[0]["tools"].as_array().unwrap().len(), 6);
     assert_eq!(chats[5]["tools"].as_array().unwrap().len(), 2);
     assert_eq!(chats[7]["tools"].as_array().unwrap().len(), 1);
     let content = &chats[0]["messages"][1]["content"];

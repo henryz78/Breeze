@@ -4447,6 +4447,24 @@ class Translations$aiFind$zh_CN {
 	/// zh-CN: '再来几部'
 	String get more => '再来几部';
 
+	/// zh-CN: '看看你收藏和看过什么'
+	String get stepTaste => '看看你收藏和看过什么';
+
+	/// zh-CN: '按我的口味推荐'
+	String get byTaste => '按我的口味推荐';
+
+	/// zh-CN: '我的口味'
+	String get taste => '我的口味';
+
+	/// zh-CN: 'AI 找漫画时会默认遵守。你在对话里说过的长期喜好也会记在这里，每行一条'
+	String get tasteHint => 'AI 找漫画时会默认遵守。你在对话里说过的长期喜好也会记在这里，每行一条';
+
+	/// zh-CN: '例如：喜欢纯爱，不看 NTR'
+	String get tasteExample => '例如：喜欢纯爱，不看 NTR';
+
+	/// zh-CN: '已记住：$note'
+	String remembered({required Object note}) => '已记住：${note}';
+
 	/// zh-CN: '没有完成查找'
 	String get failed => '没有完成查找';
 
@@ -6946,6 +6964,12 @@ extension on Translations {
 			'aiFind.stepSources' => ({required Object query}) => '在漫画源里找：${query}',
 			'aiFind.stepTags' => ({required Object query}) => '按标签找：${query}',
 			'aiFind.more' => '再来几部',
+			'aiFind.stepTaste' => '看看你收藏和看过什么',
+			'aiFind.byTaste' => '按我的口味推荐',
+			'aiFind.taste' => '我的口味',
+			'aiFind.tasteHint' => 'AI 找漫画时会默认遵守。你在对话里说过的长期喜好也会记在这里，每行一条',
+			'aiFind.tasteExample' => '例如：喜欢纯爱，不看 NTR',
+			'aiFind.remembered' => ({required Object note}) => '已记住：${note}',
 			'aiFind.failed' => '没有完成查找',
 			'aiFind.stopped' => '已停止',
 			'aiFind.disconnected' => '连接中断了',

@@ -77,8 +77,9 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
     unawaited(_run(turn));
   }
 
-  void _more() {
-    final turn = AiFindTurn(text: t.aiFind.more);
+  /// 不经过输入框，直接问一句。
+  void _ask(String text) {
+    final turn = AiFindTurn(text: text);
     _turns.add(turn);
     unawaited(_run(turn));
   }
@@ -130,6 +131,49 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
     if (_current case final turn?) _finish(turn, t.aiFind.stopped);
   }
 
+  Future<void> _editTaste() async {
+    final String saved;
+    try {
+      saved = await AiTaste.load();
+    } catch (error) {
+      showErrorToast('$error');
+      return;
+    }
+    if (!mounted) return;
+    final controller = TextEditingController(text: saved);
+    final notes = await showCalmDialog<String>(
+      context,
+      title: t.aiFind.taste,
+      subtitle: t.aiFind.tasteHint,
+      icon: Icons.favorite_outline_rounded,
+      bodyBuilder: (_) => CalmTextArea(
+        controller: controller,
+        hintText: t.aiFind.tasteExample,
+        minLines: 4,
+        maxLines: 10,
+        maxLength: 1000,
+      ),
+      actionsBuilder: (dialogContext) => [
+        CalmButton(
+          label: t.common.cancel,
+          variant: CalmButtonVariant.ghost,
+          onPressed: () => Navigator.of(dialogContext).pop(),
+        ),
+        CalmButton(
+          label: t.common.save,
+          variant: CalmButtonVariant.primary,
+          onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+        ),
+      ],
+    );
+    if (notes == null || notes == saved) return;
+    try {
+      await AiTaste.save(notes);
+    } catch (error) {
+      showErrorToast('$error');
+    }
+  }
+
   void _startOver() {
     _stop();
     setState(() {
@@ -151,6 +195,11 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
     return CalmPageScaffold(
       title: t.aiFind.title,
       actions: [
+        CalmIconButton(
+          icon: Icons.favorite_outline_rounded,
+          tooltip: t.aiFind.taste,
+          onPressed: _editTaste,
+        ),
         if (_turns.isNotEmpty)
           CalmIconButton(
             icon: Icons.add_comment_outlined,
@@ -162,7 +211,10 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
         children: [
           Expanded(
             child: _turns.isEmpty
-                ? _Welcome(onExample: (text) => _input.text = text)
+                ? _Welcome(
+                    onExample: (text) => _input.text = text,
+                    onByTaste: () => _ask(t.aiFind.byTaste),
+                  )
                 : ListView(
                     controller: _scroll,
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -175,7 +227,7 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
                               ? () => _run(turn)
                               : null,
                           onMore: turn == _turns.last && _current == null
-                              ? _more
+                              ? () => _ask(t.aiFind.more)
                               : null,
                         ),
                     ],
@@ -240,9 +292,10 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
 }
 
 class _Welcome extends ConsumerWidget {
-  const _Welcome({required this.onExample});
+  const _Welcome({required this.onExample, required this.onByTaste});
 
   final ValueChanged<String> onExample;
+  final VoidCallback onByTaste;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -264,6 +317,12 @@ class _Welcome extends ConsumerWidget {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
+                    CalmButton(
+                      label: t.aiFind.byTaste,
+                      icon: Icons.favorite_outline_rounded,
+                      variant: CalmButtonVariant.tonal,
+                      onPressed: onByTaste,
+                    ),
                     for (final example in [
                       t.aiFind.example1,
                       t.aiFind.example2,
@@ -376,6 +435,14 @@ class _TurnView extends StatelessWidget {
               reply,
               style: TextStyle(fontSize: m.body, color: c.text, height: 1.6),
             ),
+          if (turn.remembered.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                t.aiFind.remembered(note: turn.remembered),
+                style: TextStyle(fontSize: m.label, color: c.text2),
+              ),
+            ),
           // 闲聊或反问时没有查过漫画源，不提示。
           if (turn.reply != null &&
               turn.picks.isEmpty &&
@@ -414,6 +481,7 @@ class _TurnView extends StatelessWidget {
     'web_search' => t.aiFind.stepWeb(query: query),
     'search_sources' => t.aiFind.stepSources(query: query),
     'search_by_tags' => t.aiFind.stepTags(query: query),
+    'get_reading_taste' => t.aiFind.stepTaste,
     _ => query,
   };
 }

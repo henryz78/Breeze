@@ -2,6 +2,7 @@
 
 pub mod ai_find;
 pub mod ai_review;
+pub mod ai_taste;
 pub mod auth;
 pub mod download_worker;
 pub mod export;

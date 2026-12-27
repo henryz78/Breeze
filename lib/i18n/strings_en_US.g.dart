@@ -1690,6 +1690,12 @@ class _Translations$aiFind$en_US extends Translations$aiFind$zh_CN {
 	@override String stepSources({required Object query}) => 'Your sources: ${query}';
 	@override String stepTags({required Object query}) => 'By tags: ${query}';
 	@override String get more => 'Show me more';
+	@override String get stepTaste => 'Checking what you saved and read';
+	@override String get byTaste => 'Recommend based on my taste';
+	@override String get taste => 'My taste';
+	@override String get tasteHint => 'AI follows these by default. Lasting preferences you mention in chat are added here, one per line';
+	@override String get tasteExample => 'For example: I like slice of life, no NTR';
+	@override String remembered({required Object note}) => 'Remembered: ${note}';
 	@override String get failed => 'The search did not finish';
 	@override String get stopped => 'Stopped';
 	@override String get disconnected => 'The connection was lost';
@@ -3545,6 +3551,12 @@ extension on TranslationsEnUs {
 			'aiFind.stepSources' => ({required Object query}) => 'Your sources: ${query}',
 			'aiFind.stepTags' => ({required Object query}) => 'By tags: ${query}',
 			'aiFind.more' => 'Show me more',
+			'aiFind.stepTaste' => 'Checking what you saved and read',
+			'aiFind.byTaste' => 'Recommend based on my taste',
+			'aiFind.taste' => 'My taste',
+			'aiFind.tasteHint' => 'AI follows these by default. Lasting preferences you mention in chat are added here, one per line',
+			'aiFind.tasteExample' => 'For example: I like slice of life, no NTR',
+			'aiFind.remembered' => ({required Object note}) => 'Remembered: ${note}',
 			'aiFind.failed' => 'The search did not finish',
 			'aiFind.stopped' => 'Stopped',
 			'aiFind.disconnected' => 'The connection was lost',
