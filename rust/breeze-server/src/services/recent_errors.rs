@@ -14,8 +14,8 @@ use crate::db::plugins::now_millis;
 
 const MAX_ERRORS: usize = 50;
 const MAX_LENGTH: usize = 300;
-/// 每个 5xx 响应、插件自己打印的日志：真正的原因另有一条，这些只会占位置。
-const IGNORED_TARGETS: [&str; 2] = ["tower_http", "rquickjs_playground::web_runtime"];
+/// 插件引擎的内部日志、每个 5xx 响应：真正的原因另有一条，这些只会占位置。
+const IGNORED_TARGETS: [&str; 2] = ["rquickjs_playground", "tower_http"];
 
 static ERRORS: Mutex<VecDeque<RecentError>> = Mutex::new(VecDeque::new());
 
