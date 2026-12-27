@@ -38,12 +38,19 @@ const MAX_TAG_CHECKS: usize = 36;
 const MAX_TAG_MATCHES: usize = 10;
 /// 按标签找时始终排除未成年人内容。
 const UNDERAGE: [&str; 8] = [
-    "萝莉", "正太", "幼女", "幼童", "ロリ", "ショタ", "lolicon", "shotacon",
+    "萝莉",
+    "正太",
+    "幼女",
+    "幼童",
+    "ロリ",
+    "ショタ",
+    "lolicon",
+    "shotacon",
 ];
 /// 一次查找最多联网搜索几次：免费额度有限，搜多了也慢。
 const MAX_WEB_SEARCHES: usize = 4;
 const CHAT_TIMEOUT: Duration = Duration::from_secs(120);
-const SEARCH_TIMEOUT: Duration = Duration::from_secs(20);
+pub(super) const SEARCH_TIMEOUT: Duration = Duration::from_secs(20);
 /// 核对一批书名的总时限；到时用已经返回的结果，不等个别很慢的漫画源。
 const SOURCES_TIMEOUT: Duration = Duration::from_secs(30);
 /// 本地导入漫画的占位插件，没有搜索功能（与 App 的 `kLocalComicPluginId` 一致）。
@@ -283,23 +290,8 @@ pub async fn run(
 
 impl Finder<'_> {
     async fn chat(&self, messages: &[Value], closing: usize) -> Result<Map<String, Value>> {
-        let url = format!("{}/chat/completions", self.ai.base_url);
-        let headers = [
-            ("authorization", format!("Bearer {}", self.ai.api_key)),
-            ("commandcode-session-id", self.session_id.to_string()),
-        ];
-        let body = json!({
-            "model": self.ai.model,
-            "messages": messages,
-            "tools": tools(self.ai.tavily_key.is_some(), closing),
-        });
-        let mut response = post_json(&url, &headers, &body, CHAT_TIMEOUT)
-            .await
-            .context("AI 服务出错")?;
-        match response.pointer_mut("/choices/0/message").map(Value::take) {
-            Some(Value::Object(message)) => Ok(message),
-            _ => bail!("AI 服务返回了无法识别的内容"),
-        }
+        let tools = tools(self.ai.tavily_key.is_some(), closing);
+        chat(self.ai, self.session_id, messages, tools).await
     }
 
     async fn search(&mut self, tool: &str, args: &Value) -> Result<Value> {
@@ -816,22 +808,45 @@ fn has_title(answer: &Value, title: &str) -> bool {
         .any(|item| same_title(title, text_of(item.get("title"))))
 }
 
+pub(super) fn tool(name: &str, description: &str, required: &[&str], properties: Value) -> Value {
+    json!({
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": {
+                "type": "object",
+                "properties": properties,
+                "required": required,
+            },
+        },
+    })
+}
+
+/// 问一次模型，返回它的消息。
+pub(super) async fn chat(
+    ai: &AiConfig,
+    session_id: &str,
+    messages: &[Value],
+    tools: Value,
+) -> Result<Map<String, Value>> {
+    let url = format!("{}/chat/completions", ai.base_url);
+    let headers = [
+        ("authorization", format!("Bearer {}", ai.api_key)),
+        ("commandcode-session-id", session_id.to_string()),
+    ];
+    let body = json!({ "model": ai.model, "messages": messages, "tools": tools });
+    let mut response = post_json(&url, &headers, &body, CHAT_TIMEOUT)
+        .await
+        .context("AI 服务出错")?;
+    match response.pointer_mut("/choices/0/message").map(Value::take) {
+        Some(Value::Object(message)) => Ok(message),
+        _ => bail!("AI 服务返回了无法识别的内容"),
+    }
+}
+
 /// 收尾第一轮只留 `search_sources` 与 `show_results`，之后只留 `show_results`。
 fn tools(has_web_search: bool, closing: usize) -> Value {
-    let tool = |name: &str, description: &str, required: &[&str], properties: Value| {
-        json!({
-            "type": "function",
-            "function": {
-                "name": name,
-                "description": description,
-                "parameters": {
-                    "type": "object",
-                    "properties": properties,
-                    "required": required,
-                },
-            },
-        })
-    };
     let texts = json!({ "type": "array", "items": { "type": "string" } });
     let mut tools = vec![tool(
         "show_results",
@@ -897,7 +912,7 @@ fn tools(has_web_search: bool, closing: usize) -> Value {
     Value::Array(tools)
 }
 
-async fn post_json(
+pub(super) async fn post_json(
     url: &str,
     headers: &[(&str, String)],
     body: &Value,
@@ -935,7 +950,7 @@ async fn post_json(
 }
 
 /// 只留模型用得上的字段，原始数据一条就有几 KB。
-fn describe_subject(subject: &Value) -> Value {
+pub(super) fn describe_subject(subject: &Value) -> Value {
     let name = text_of(subject.get("name"));
     let chinese = text_of(subject.get("name_cn"));
     let aliases: Vec<&str> = array_of(subject.get("infobox"))
@@ -1010,7 +1025,7 @@ fn tags_of(info: &Value) -> Vec<String> {
     tags
 }
 
-fn name_of(value: &Value) -> &str {
+pub(super) fn name_of(value: &Value) -> &str {
     value.as_str().unwrap_or_else(|| text_of(value.get("name")))
 }
 
@@ -1026,15 +1041,17 @@ fn info_of(item: &Value) -> String {
     parts.join(" / ")
 }
 
-/// 忽略繁简、大小写、标点和空格，互相包含就算对得上。
+/// 忽略繁简、大小写、标点和空格。
+pub(super) fn title_key(title: &str) -> String {
+    simplify(title)
+        .chars()
+        .filter(|ch| ch.is_alphanumeric())
+        .collect()
+}
+
+/// 互相包含就算对得上。
 fn same_title(wanted: &str, title: &str) -> bool {
-    let key = |text: &str| -> String {
-        simplify(text)
-            .chars()
-            .filter(|ch| ch.is_alphanumeric())
-            .collect()
-    };
-    let (wanted, title) = (key(wanted), key(title));
+    let (wanted, title) = (title_key(wanted), title_key(title));
     !wanted.is_empty() && !title.is_empty() && (title.contains(&wanted) || wanted.contains(&title))
 }
 
@@ -1052,7 +1069,7 @@ fn mentions(text: &str, name: &str) -> bool {
 }
 
 /// 小写并转成简体，与客户端的 `t2s` 相同。
-fn simplify(text: &str) -> String {
+pub(super) fn simplify(text: &str) -> String {
     let lower = text.to_lowercase();
     ["jp2t.json", "tw2sp.json"]
         .into_iter()
@@ -1087,7 +1104,7 @@ fn query_text(args: &Value) -> String {
 }
 
 /// 参数按规范是 JSON 文本，个别服务商直接给对象。
-fn arguments_of(value: Option<&Value>) -> Value {
+pub(super) fn arguments_of(value: Option<&Value>) -> Value {
     match value {
         Some(Value::String(text)) => serde_json::from_str(text).unwrap_or_default(),
         Some(value) => value.clone(),
@@ -1095,18 +1112,18 @@ fn arguments_of(value: Option<&Value>) -> Value {
     }
 }
 
-fn text_of(value: Option<&Value>) -> &str {
+pub(super) fn text_of(value: Option<&Value>) -> &str {
     value.and_then(Value::as_str).unwrap_or_default()
 }
 
-fn array_of(value: Option<&Value>) -> &[Value] {
+pub(super) fn array_of(value: Option<&Value>) -> &[Value] {
     value
         .and_then(Value::as_array)
         .map(Vec::as_slice)
         .unwrap_or_default()
 }
 
-fn strings_of(value: Option<&Value>) -> Vec<String> {
+pub(super) fn strings_of(value: Option<&Value>) -> Vec<String> {
     array_of(value)
         .iter()
         .filter_map(Value::as_str)
@@ -1120,7 +1137,7 @@ fn page_of(args: &Value) -> u64 {
     page.unwrap_or(1).clamp(1, 50)
 }
 
-fn clip(text: &str, max_chars: usize) -> String {
+pub(super) fn clip(text: &str, max_chars: usize) -> String {
     text.chars().take(max_chars).collect()
 }
 
