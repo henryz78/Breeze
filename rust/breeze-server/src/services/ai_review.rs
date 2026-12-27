@@ -89,9 +89,8 @@ pub async fn run(state: &AppState, ai: &AiConfig, request: &ReviewRequest) -> Re
     if verdict.is_empty() {
         bail!("AI 没有给出结果，请重试");
     }
-    let points = |key: &str| -> Vec<String> {
-        strings_of(args.get(key)).into_iter().take(3).collect()
-    };
+    let points =
+        |key: &str| -> Vec<String> { strings_of(args.get(key)).into_iter().take(3).collect() };
     let score = subject
         .as_ref()
         .and_then(|subject| subject.pointer("/rating/score"))
