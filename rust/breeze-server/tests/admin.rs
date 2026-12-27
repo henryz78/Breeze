@@ -161,7 +161,7 @@ async fn reset_clears_data_and_files_but_keeps_server_settings() {
     assert!(saved.status.is_success(), "{}", saved.text());
     let changes = json!({ "BREEZE_CACHE_LIMIT_MB": "64" });
     common::put(&router, SETTINGS, changes).await;
-    let sql = "INSERT OR REPLACE INTO \"UserSetting\" (\"id\", \"globalSettingData\") VALUES (1, '{}')";
+    let sql = "INSERT OR REPLACE INTO UserSetting (id, globalSettingData) VALUES (1, '{}')";
     state.db.execute(sql, &[]).unwrap();
     let file = state.config.downloads_root().join("page.png");
     std::fs::write(&file, b"x").unwrap();

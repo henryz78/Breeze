@@ -36,9 +36,8 @@ pub async fn put_settings(
     Json(changes): Json<BTreeMap<String, Option<String>>>,
 ) -> ApiResult<Json<Value>> {
     for (name, value) in &changes {
-        check_option(name, value.as_deref().unwrap_or_default()).map_err(|error| {
-            ApiError::bad_request_with("invalid_setting", format!("{error:#}"))
-        })?;
+        check_option(name, value.as_deref().unwrap_or_default())
+            .map_err(|error| ApiError::bad_request_with("invalid_setting", format!("{error:#}")))?;
     }
     state.settings.apply(changes)?;
     Ok(Json(state.settings.describe()))
