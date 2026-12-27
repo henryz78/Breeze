@@ -53,20 +53,20 @@ void main() {
 
     await pumpMore(tester, store);
     expect(find.text(t.searchBookmark.title), findsOneWidget);
-    expect(find.byType(CalmDivider), findsNWidgets(5));
+    expect(find.byType(CalmDivider), findsNWidgets(6));
 
     setShowSearchBookmark(store, false);
     // BlocListener 收到流事件后 setState，第二帧才反映到树。
     await tester.pump();
     await tester.pump();
     expect(find.text(t.searchBookmark.title), findsNothing);
-    expect(find.byType(CalmDivider), findsNWidgets(4));
+    expect(find.byType(CalmDivider), findsNWidgets(5));
 
     setShowSearchBookmark(store, true);
     await tester.pump();
     await tester.pump();
     expect(find.text(t.searchBookmark.title), findsOneWidget);
-    expect(find.byType(CalmDivider), findsNWidgets(5));
+    expect(find.byType(CalmDivider), findsNWidgets(6));
   });
 
   testWidgets('外观设置页开关可切换 showSearchBookmark', (tester) async {
