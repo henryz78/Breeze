@@ -1427,7 +1427,9 @@
     "failed": "The search did not finish",
     "stopped": "Stopped",
     "disconnected": "The connection was lost",
-    "source": "Source: $name"
+    "source": "Source: $name",
+    "noSources": "No comic sources yet. Install one first to find comics you can read",
+    "installSources": "Install comic sources"
   },
   "comicList": {
     "defaultTitle": "Comic List",

@@ -1692,6 +1692,8 @@ class _Translations$aiFind$en_US extends Translations$aiFind$zh_CN {
 	@override String get stopped => 'Stopped';
 	@override String get disconnected => 'The connection was lost';
 	@override String source({required Object name}) => 'Source: ${name}';
+	@override String get noSources => 'No comic sources yet. Install one first to find comics you can read';
+	@override String get installSources => 'Install comic sources';
 }
 
 // Path: comicList
@@ -3532,6 +3534,8 @@ extension on TranslationsEnUs {
 			'aiFind.stopped' => 'Stopped',
 			'aiFind.disconnected' => 'The connection was lost',
 			'aiFind.source' => ({required Object name}) => 'Source: ${name}',
+			'aiFind.noSources' => 'No comic sources yet. Install one first to find comics you can read',
+			'aiFind.installSources' => 'Install comic sources',
 			'comicList.defaultTitle' => 'Comic List',
 			'comicList.missingSource' => 'Missing plugin source, cannot load list',
 			'comicList.reload' => 'Reload',

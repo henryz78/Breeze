@@ -4452,6 +4452,12 @@ class Translations$aiFind$zh_CN {
 
 	/// zh-CN: '来源：$name'
 	String source({required Object name}) => '来源：${name}';
+
+	/// zh-CN: '还没有可用的漫画源，先安装一个，才能找到可以看的漫画'
+	String get noSources => '还没有可用的漫画源，先安装一个，才能找到可以看的漫画';
+
+	/// zh-CN: '去安装漫画源'
+	String get installSources => '去安装漫画源';
 }
 
 // Path: comicList
@@ -6903,6 +6909,8 @@ extension on Translations {
 			'aiFind.stopped' => '已停止',
 			'aiFind.disconnected' => '连接中断了',
 			'aiFind.source' => ({required Object name}) => '来源：${name}',
+			'aiFind.noSources' => '还没有可用的漫画源，先安装一个，才能找到可以看的漫画',
+			'aiFind.installSources' => '去安装漫画源',
 			'comicList.defaultTitle' => '漫画列表',
 			'comicList.missingSource' => '缺少插件来源，无法加载列表',
 			'comicList.reload' => '重新加载',

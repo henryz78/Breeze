@@ -7,9 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 import 'package:zephyr/config/global/global_setting.dart';
+import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/page/ai_find/ai_find.dart';
+import 'package:zephyr/plugin/local_comic_plugin.dart';
 import 'package:zephyr/provider/plugin_registry_provider.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/ui/ui.dart';
@@ -227,38 +229,58 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
   }
 }
 
-class _Welcome extends StatelessWidget {
+class _Welcome extends ConsumerWidget {
   const _Welcome({required this.onExample});
 
   final ValueChanged<String> onExample;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final plugins = ref.watch(pluginRegistryProvider).plugins.values;
+    final hasSources = plugins.any(
+      (plugin) => plugin.isActive && !isLocalComicPluginId(plugin.uuid),
+    );
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: CalmEmptyState(
           icon: Icons.auto_awesome_rounded,
           title: t.aiFind.welcome,
-          subtitle: t.aiFind.welcomeHint,
-          action: Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final example in [
-                t.aiFind.example1,
-                t.aiFind.example2,
-                t.aiFind.example3,
-              ])
-                CalmButton(
-                  label: example,
-                  onPressed: () => onExample(example),
+          subtitle: hasSources ? t.aiFind.welcomeHint : t.aiFind.noSources,
+          action: !hasSources
+              ? const _InstallSourcesButton()
+              : Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final example in [
+                      t.aiFind.example1,
+                      t.aiFind.example2,
+                      t.aiFind.example3,
+                    ])
+                      CalmButton(
+                        label: example,
+                        onPressed: () => onExample(example),
+                      ),
+                  ],
                 ),
-            ],
-          ),
         ),
       ),
+    );
+  }
+}
+
+class _InstallSourcesButton extends StatelessWidget {
+  const _InstallSourcesButton();
+
+  @override
+  Widget build(BuildContext context) {
+    return CalmButton(
+      label: t.aiFind.installSources,
+      icon: Icons.storefront_outlined,
+      variant: CalmButtonVariant.tonal,
+      onPressed: () => context.pushRoute(const PluginStoreRoute()),
     );
   }
 }
@@ -342,6 +364,14 @@ class _TurnView extends StatelessWidget {
             Text(
               reply,
               style: TextStyle(fontSize: m.body, color: c.text, height: 1.6),
+            ),
+          if (turn.reply != null && turn.picks.isEmpty)
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: _InstallSourcesButton(),
+              ),
             ),
           for (final pick in turn.picks) _PickView(pick: pick),
         ],

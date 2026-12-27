@@ -96,6 +96,8 @@ void main() {
     await tester.pumpWidget(
       const ProviderScope(child: MaterialApp(home: AiFindPage())),
     );
+    expect(find.text(t.aiFind.noSources), findsOneWidget);
+    expect(find.text(t.aiFind.installSources), findsOneWidget);
     await tester.enterText(find.byType(TextField), '讲排球的');
     await tester.tap(find.byTooltip(t.aiFind.send));
     await settle();
@@ -108,6 +110,7 @@ void main() {
     unawaited(connections.last.close());
     await settle();
     expect(find.text('HTTP 401'), findsOneWidget);
+    expect(find.text(t.aiFind.installSources), findsNothing);
 
     await tester.tap(find.text(t.common.retry));
     await settle();
@@ -119,6 +122,7 @@ void main() {
     unawaited(connections.last.close());
     await settle();
     expect(find.text('没有找到，记得主角的名字吗？'), findsOneWidget);
+    expect(find.text(t.aiFind.installSources), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), '日向');
     await tester.tap(find.byTooltip(t.aiFind.send));
