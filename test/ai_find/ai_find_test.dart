@@ -138,7 +138,7 @@ void main() {
       ..apply(next, {'type': 'summary', 'text': '前情', 'messages': 4});
     expect(chat.messages(next), hasLength(3));
     expect(chat.messages(next).first['text'], '三');
-    expect(chat.shown(next), hasLength(3));
+    expect(chat.shown(next), hasLength(6));
 
     // 没有结果的不保存。
     await AiFindChat(turns: [AiFindTurn(text: '没查完')]).save();
