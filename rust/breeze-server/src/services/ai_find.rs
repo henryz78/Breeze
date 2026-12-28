@@ -878,8 +878,7 @@ impl Finder<'_> {
     fn is_allowed(&self, found: &Found, tags: &[String]) -> bool {
         let text = simplify(&tags.join(" / "));
         let by_title = found.tags.is_empty();
-        !self.is_avoided(tags)
-            && (self.adult || !by_title || !is_fan_work(&found.item, &text))
+        !self.is_avoided(tags) && (self.adult || !by_title || !is_fan_work(&found.item, &text))
     }
 
     /// 模型写的编号，如 `r3`，对应 `found` 里的第几个。
