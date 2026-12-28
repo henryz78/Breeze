@@ -812,122 +812,103 @@ class _PickCard extends ConsumerWidget {
           ),
           child: Padding(
             padding: const EdgeInsets.all(8),
-            child: Row(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 12,
               children: [
-                Align(
-                  alignment: Alignment.topCenter,
-                  child: SizedBox(
-                    width: 96,
-                    height: 128,
-                    child: CoverWidget(
-                      fileServer: comic.fileServer,
-                      path: comic.path,
-                      id: comic.id,
-                      pictureType: comic.pictureType,
-                      from: comic.from,
-                      cornerRadius: 8,
-                      width: 96,
-                      height: 128,
-                      foreground: Stack(
-                        children: [
-                          Positioned(
-                            left: 6,
-                            top: 6,
-                            child: ComicFavoriteBadge(
-                              from: comic.from,
-                              comicId: comic.id,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 12,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 4,
-                        children: [
-                          Text(
-                            convertChineseForDisplay(comic.title),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: m.body,
-                              fontWeight: FontWeight.w600,
-                              color: c.text,
-                              height: 1.3,
+                      Align(
+                        alignment: Alignment.topCenter,
+                        child: SizedBox(
+                          width: 96,
+                          height: 128,
+                          child: CoverWidget(
+                            fileServer: comic.fileServer,
+                            path: comic.path,
+                            id: comic.id,
+                            pictureType: comic.pictureType,
+                            from: comic.from,
+                            cornerRadius: 8,
+                            width: 96,
+                            height: 128,
+                            foreground: Stack(
+                              children: [
+                                Positioned(
+                                  left: 6,
+                                  top: 6,
+                                  child: ComicFavoriteBadge(
+                                    from: comic.from,
+                                    comicId: comic.id,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          if (facts.isNotEmpty)
-                            Text(
-                              convertChineseForDisplay(facts.join(' · ')),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: small,
-                            ),
-                          Text(
-                            pick.reason,
-                            maxLines: 4,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: m.bodyCompact,
-                              color: c.text,
-                              height: 1.5,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 2,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            if (tags.isNotEmpty)
-                              Text(
-                                convertChineseForDisplay(tags.join(' · ')),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: small,
-                              ),
-                            Wrap(
-                              spacing: 8,
-                              crossAxisAlignment: WrapCrossAlignment.center,
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: 4,
                               children: [
                                 Text(
-                                  t.aiFind.source(
-                                    name: registry.pluginName(comic.from),
+                                  convertChineseForDisplay(comic.title),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: m.body,
+                                    fontWeight: FontWeight.w600,
+                                    color: c.text,
+                                    height: 1.3,
                                   ),
-                                  style: small,
                                 ),
-                                if (pick.others.isNotEmpty)
-                                  Text(t.aiFind.alsoIn, style: small),
-                                for (final other in pick.others)
-                                  InkWell(
-                                    borderRadius: BorderRadius.circular(6),
-                                    onTap: () => _open(context, other),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 4,
-                                        vertical: 3,
-                                      ),
-                                      child: Text(
-                                        registry.pluginName(other.from),
-                                        style: small.copyWith(
-                                          color: c.accent,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
+                                if (facts.isNotEmpty)
+                                  Text(
+                                    convertChineseForDisplay(facts.join(' · ')),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: small,
                                   ),
+                                Text(
+                                  pick.reason,
+                                  maxLines: 4,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: m.bodyCompact,
+                                    color: c.text,
+                                    height: 1.5,
+                                  ),
+                                ),
                               ],
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                spacing: 2,
+                                children: [
+                                  if (tags.isNotEmpty)
+                                    Text(
+                                      convertChineseForDisplay(tags.join(' · ')),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: small,
+                                    ),
+                                  Text(
+                                    t.aiFind.source(
+                                      name: registry.pluginName(comic.from),
+                                    ),
+                                    style: small,
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
@@ -935,6 +916,49 @@ class _PickCard extends ConsumerWidget {
                     ],
                   ),
                 ),
+                if (pick.others.isNotEmpty) ...[
+                  Divider(height: 17, color: c.border),
+                  Text(t.aiFind.versions, style: small),
+                ],
+                for (final other in pick.others)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => _open(context, other.comic),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 2,
+                        children: [
+                          // 版本常常只写在书名里，照原样显示，不转换。
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: registry.pluginName(other.comic.from),
+                                  style: TextStyle(
+                                    color: c.accent,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                TextSpan(text: '  ${other.comic.title}'),
+                              ],
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: small.copyWith(color: c.text),
+                          ),
+                          if (other.tags.isNotEmpty)
+                            Text(
+                              convertChineseForDisplay(other.tags.join(' · ')),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: small,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

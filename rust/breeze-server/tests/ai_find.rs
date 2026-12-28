@@ -299,7 +299,9 @@ module.exports = {
 #[tokio::test]
 async fn finds_by_the_real_tags_and_skips_shown_comics() {
     let search = json!({ "names": ["流萤"], "tags": ["R18", "中文/chinese"], "exclude": ["NTR"] });
-    let results = json!({ "reply": "好", "picks": [{ "ref": "r1", "reason": "符合" }] });
+    // 模型指出的其他版本；编号不存在的、就是这一部的不算。
+    let pick = json!({ "ref": "r1", "reason": "符合", "others": ["r1", "r2", "r9"] });
+    let results = json!({ "reply": "好", "picks": [pick] });
     let (state, requests) = state_with_replies(vec![
         json!({ "tool_calls": [call("a", "search_by_tags", search)] }),
         json!({ "tool_calls": [call("b", "show_results", results)] }),
@@ -314,6 +316,10 @@ async fn finds_by_the_real_tags_and_skips_shown_comics() {
     let pick = &events[1]["result"]["picks"][0];
     assert_eq!(pick["item"]["id"], 4, "{}", events[1]);
     assert_eq!(pick["tags"], json!(["中文", "全彩"]));
+    let others = pick["others"].as_array().unwrap();
+    assert_eq!(others.len(), 1, "{pick}");
+    assert_eq!(others[0]["item"]["title"], "流螢 英文的");
+    assert_eq!(others[0]["tags"], json!(["英文"]));
 
     let requests = requests.lock().unwrap();
     let messages = requests[1].2["messages"].as_array().unwrap();

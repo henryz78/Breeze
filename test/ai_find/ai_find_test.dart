@@ -49,6 +49,7 @@ const _result = {
                 },
               ],
             },
+            'tags': ['全彩'],
           },
         ],
       },
@@ -107,6 +108,8 @@ void main() {
     expect(first.picks.single.comic.from, 'plugin-a');
     expect(first.picks.single.reason, '轻松的校园恋爱');
     expect(first.picks.single.tags, ['中文', '純愛']);
+    expect(first.picks.single.others.single.comic.from, 'plugin-b');
+    expect(first.picks.single.others.single.tags, ['全彩']);
 
     final failed = AiFindTurn(text: '失败的')
       ..apply({'type': 'error', 'message': 'HTTP 401'});
@@ -152,6 +155,9 @@ void main() {
     expect(loaded.summary, '前情');
     expect(loaded.turns.last.text, '[${t.aiFind.image}]');
     expect(loaded.turns.last.picks.single.comic, turns.last.picks.single.comic);
+    final version = loaded.turns.last.picks.single.others.single;
+    expect(version.comic.title, '堀与宫村');
+    expect(version.tags, ['全彩']);
     final more = AiFindTurn(text: '还有吗');
     loaded.turns.add(more);
     expect(loaded.messages(more), hasLength(5));
@@ -271,7 +277,8 @@ void main() {
     await settle();
     expect(find.text('中文 · 純愛'), findsOneWidget);
     expect(find.text(t.aiFind.source(name: 'plugin-a')), findsOneWidget);
-    expect(find.text('plugin-b'), findsOneWidget);
+    expect(find.text('plugin-b  堀与宫村'), findsOneWidget);
+    expect(find.text('全彩'), findsOneWidget);
     expect(find.text(t.aiFind.remembered(note: '不看 NTR')), findsOneWidget);
     await tester.ensureVisible(find.text(t.aiFind.more));
     await settle();

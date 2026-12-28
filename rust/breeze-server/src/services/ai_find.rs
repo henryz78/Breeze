@@ -38,6 +38,8 @@ const MAX_SOURCE_CALLS: usize = 16;
 const TAG_CHECK_BATCH: usize = 12;
 const MAX_TAG_CHECKS: usize = 36;
 const MAX_TAG_MATCHES: usize = 10;
+/// 一部作品最多列几个其他版本。
+const MAX_VERSIONS: usize = 4;
 /// 交结果前补标签最多等多久；等不到就不显示标签。
 const DETAIL_TIMEOUT: Duration = Duration::from_secs(6);
 /// 只说明是成人漫画或同人本，漫画源不会当标签写，不能用来筛选。
@@ -123,7 +125,7 @@ const PROMPT: &str = "\
 - 用户问某部漫画讲什么、好不好看，对话里又没写时，先用 search_database 查它，把讲什么、评分多少直接写进 reply，只照查到的说。
 - 不是找成人漫画时，别处有就不选成人漫画源（如 禁漫天堂、e-hentai）里的；给孩子找时一律不选。
 - recommended 为 true 的是这段对话里推荐过的：用户要更多、换一批、换口味时不选；在上一批里筛选或者就是问它时才选。
-- 同一部漫画只选一个来源，选书名最吻合的；sameTitle 为 false 的书名不完全一样，常常是另一部（如要《怪物》却搜到《怪物王女》），作者或别名对得上才选；不要选同人、画集、小说，除非用户要。
+- 同一部漫画只选一个来源，选书名最吻合的，其他来源、语言、汉化或译名的版本把编号填进 others，续作和外传不算；sameTitle 为 false 的书名不完全一样，常常是另一部（如要《怪物》却搜到《怪物王女》），作者或别名对得上才选；不要选同人、画集、小说，除非用户要。
 - 用户给了图片时，先看角色名、对白和画风。能想到可能的作品就马上用 search_sources 核对这些书名；联网只搜角色名和专有名词，整句对白基本搜不到。不确定就说明是猜的。
 - 凭记忆想到的书名也要在漫画源里核对过才能推荐。没找到就如实说，把最可能的书名告诉用户，说明现有的漫画源里没有，并建议补充线索或安装更多漫画源；不要猜哪个漫画源会有。
 - 理由写一句话，说明为什么符合要求，不要剧透。你看不到搜到的漫画的画面，只写搜索结果里有的信息，没有标明的就说没有标明，题材、册数、剧情没查到就不写。不合适或没找到的不要放进 picks。
@@ -795,9 +797,8 @@ impl Finder<'_> {
         let chosen: Vec<(&Found, &Value)> = wanted
             .iter()
             .filter_map(|pick| {
-                let index: usize = text_of(pick.get("ref")).strip_prefix('r')?.parse().ok()?;
-                let found = self.found.get(index.checked_sub(1)?)?;
-                seen.insert(index).then_some((found, pick))
+                let index = self.index_of(text_of(pick.get("ref")))?;
+                seen.insert(index).then_some((&self.found[index], pick))
             })
             .collect();
         let tags = join_all(chosen.iter().map(|(found, _)| self.real_tags(found))).await;
@@ -828,9 +829,14 @@ impl Finder<'_> {
             .into_iter()
             .filter(|((found, _), tags)| self.is_allowed(found, tags))
             .collect();
+        let named: Vec<Vec<String>> = chosen
+            .iter()
+            .map(|((_, pick), _)| strings_of(pick.get("others")))
+            .collect();
         let others = chosen
             .iter()
-            .map(|((found, _), _)| self.other_sources(found));
+            .zip(&named)
+            .map(|(((found, _), tags), named)| self.other_versions(found, tags, named, &seen));
         let others = join_all(others).await;
         let picks: Vec<Value> = chosen
             .into_iter()
@@ -876,27 +882,48 @@ impl Finder<'_> {
             && (self.adult || !by_title || !is_fan_work(&found.item, &text))
     }
 
-    /// 这次搜索里，同一部漫画在别的漫画源的版本，每个源一个；没有章节的不算。
-    async fn other_sources(&self, chosen: &Found) -> Vec<Value> {
-        let title = text_of(chosen.item.get("title"));
-        let mut seen = HashSet::from([chosen.source.as_str()]);
-        let same: Vec<&Found> = self
+    /// 模型写的编号，如 `r3`，对应 `found` 里的第几个。
+    fn index_of(&self, reference: &str) -> Option<usize> {
+        let number: usize = reference.strip_prefix('r')?.parse().ok()?;
+        number
+            .checked_sub(1)
+            .filter(|index| *index < self.found.len())
+    }
+
+    /// 这次搜到的、同一部作品的其他版本：模型在 `others` 里指出的，加上书名对得上的。
+    ///
+    /// 不判断是什么版本，只给出那边的书名和不一样的标签；没有章节的、已经单独推荐的（`picked`）不算。
+    async fn other_versions(
+        &self,
+        chosen: &Found,
+        tags: &[String],
+        others: &[String],
+        picked: &HashSet<usize>,
+    ) -> Vec<Value> {
+        let named: HashSet<usize> = others
+            .iter()
+            .filter_map(|name| self.index_of(name))
+            .collect();
+        let versions: Vec<&Found> = self
             .found
             .iter()
-            .filter(|found| {
-                is_exact_title(title, text_of(found.item.get("title")))
-                    && may_share_author(&chosen.item, &found.item)
-                    && seen.insert(found.source.as_str())
+            .enumerate()
+            .filter(|(index, found)| {
+                !picked.contains(index)
+                    && (named.contains(index) || is_same_work(&chosen.item, &found.item))
             })
+            .map(|(_, found)| found)
+            .take(MAX_VERSIONS)
             .collect();
-        let tags = join_all(same.iter().map(|found| self.real_tags(found))).await;
-        same.into_iter()
-            .zip(tags)
-            .filter(|(found, tags)| {
-                let tags = tags.as_ref();
-                tags.is_some_and(|tags| self.is_allowed(found, tags))
+        let details = join_all(versions.iter().map(|found| self.real_tags(found))).await;
+        versions
+            .into_iter()
+            .zip(details)
+            .filter_map(|(found, details)| {
+                let mut details = details.filter(|details| self.is_allowed(found, details))?;
+                details.retain(|tag| !tags.contains(tag));
+                Some(json!({ "source": found.source, "item": found.item, "tags": details }))
             })
-            .map(|(found, _)| json!({ "source": found.source, "item": found.item }))
             .collect()
     }
 
@@ -1283,6 +1310,11 @@ fn tools(has_web_search: bool, closing: usize) -> Value {
                     "properties": {
                         "ref": { "type": "string", "description": "搜索结果里的编号" },
                         "reason": { "type": "string", "description": "推荐理由，一句话，用用户的语言" },
+                        "others": {
+                            "type": "array",
+                            "items": { "type": "string" },
+                            "description": "搜索结果里同一部作品其他版本的编号，没有就不填",
+                        },
                     },
                     "required": ["ref", "reason"],
                 },
@@ -1528,21 +1560,59 @@ fn is_exact_title(wanted: &str, title: &str) -> bool {
     wanted == title
 }
 
-/// 同名的两部是不是可能出自同一位作者；没写作者或写的是英文名时看不出来，当作可能。
-fn may_share_author(a: &Value, b: &Value) -> bool {
-    let author_of = |item: &Value| -> String {
-        let entries = array_of(item.get("metadata")).iter();
-        let names = entries
-            .filter(|entry| text_of(entry.get("type")) == "author")
-            .flat_map(|entry| array_of(entry.get("value")))
-            .map(name_of)
-            .collect::<String>();
-        let mut names = title_key(&names);
-        names.retain(|ch| !ch.is_ascii());
-        names
-    };
-    let (a, b) = (author_of(a), author_of(b));
-    a.is_empty() || b.is_empty() || a.chars().any(|ch| b.contains(ch))
+/// 是不是同一部作品。书名一样时，只有作者明显不同才不算；
+/// 去掉括号里的汉化组、作者等以后才一样的，还要作者对得上。书名里数字不同的是续作。
+fn is_same_work(a: &Value, b: &Value) -> bool {
+    let [title_a, title_b] = [a, b].map(|item| text_of(item.get("title")));
+    let [authors_a, authors_b] = [a, b].map(authors_of);
+    let text_a = title_key(title_a) + &authors_a.concat();
+    let text_b = title_key(title_b) + &authors_b.concat();
+    let [name_a, name_b] = [title_a, title_b].map(without_brackets);
+    let numbers = [&name_a, &name_b].map(|name| name.replace(|ch: char| !ch.is_ascii_digit(), ""));
+    if numbers[0] != numbers[1] {
+        return false;
+    }
+    let shares_author = authors_a.iter().any(|name| text_b.contains(name))
+        || authors_b.iter().any(|name| text_a.contains(name));
+    if is_exact_title(title_a, title_b) {
+        // 一边写的是英文名，或字形不同（浦沢直樹、浦泽直树）时，不当作不同的人。
+        let native = |names: &[String]| -> String {
+            let names = names.concat();
+            names.chars().filter(|ch| !ch.is_ascii()).collect()
+        };
+        let (native_a, native_b) = (native(&authors_a), native(&authors_b));
+        return shares_author
+            || native_a.is_empty()
+            || native_b.is_empty()
+            || native_a.chars().any(|ch| native_b.contains(ch));
+    }
+    shares_author && !title_key(&name_a).is_empty() && is_exact_title(&name_a, &name_b)
+}
+
+/// 列表里写的作者；太短的认不准，不要。
+fn authors_of(item: &Value) -> Vec<String> {
+    array_of(item.get("metadata"))
+        .iter()
+        .filter(|entry| text_of(entry.get("type")) == "author")
+        .flat_map(|entry| array_of(entry.get("value")))
+        .flat_map(|value| name_of(value).split('/'))
+        .map(title_key)
+        .filter(|name| name.len() >= 4)
+        .collect()
+}
+
+fn without_brackets(title: &str) -> String {
+    let mut depth = 0_usize;
+    let mut kept = String::new();
+    for ch in title.chars() {
+        match ch {
+            '[' | '(' | '【' | '（' => depth += 1,
+            ']' | ')' | '】' | '）' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => kept.push(ch),
+            _ => {}
+        }
+    }
+    kept
 }
 
 /// `text` 里有没有 `name`；英文要整个词对上，不然 rape 会匹配到 grape。
@@ -1652,13 +1722,23 @@ mod tests {
         assert!(same_title("排球少年", "排球少年!!"));
         assert!(!same_title("堀与宫村", "辉夜大小姐"));
         assert!(!same_title("!!", "排球少年"));
-        let by = |name: &str| {
+        let by = |title: &str, name: &str| {
             let author = json!({ "type": "author", "value": [{ "name": name }] });
-            json!({ "metadata": [author] })
+            json!({ "title": title, "metadata": [author] })
         };
-        assert!(may_share_author(&by("古館春一"), &by("古馆春一")));
-        assert!(may_share_author(&by("古館春一"), &by("Haruichi Furudate")));
-        assert!(!may_share_author(&by("古館春一"), &by("浦沢直樹")));
+        let same = |a: &Value, title: &str, name: &str| is_same_work(a, &by(title, name));
+        let monster = by("怪物", "浦沢直樹");
+        assert!(same(&monster, "怪物", "浦泽直树"));
+        assert!(same(&monster, "怪物", "Naoki"));
+        assert!(!same(&monster, "怪物", "古館春一"));
+        // 不同版本的书名写法不同，要作者对得上；作者可能只写在书名里。
+        let raw = by("夏日物语", "田中太郎");
+        assert!(same(&raw, "(C99) [某汉化组] 夏日物语", "田中太郎"));
+        assert!(same(&raw, "[田中太郎] 夏日物语 [中国翻译]", ""));
+        assert!(!same(&raw, "[山本一郎] 夏日物语 [中国翻译]", ""));
+        assert!(!same(&raw, "夏日物语 2", "田中太郎"));
+        assert!(!same(&raw, "夏日物语 外传", "田中太郎"));
+        assert!(!same(&raw, "[田中太郎]", "田中太郎"));
         assert!(is_exact_title("怪物", "怪物MONSTER"));
         assert!(is_exact_title("间谍过家家", "SPYXFAMILY 間諜過家家"));
         assert!(!is_exact_title("怪物", "怪物王女"));

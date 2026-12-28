@@ -1500,7 +1500,7 @@
     "stopped": "Stopped",
     "disconnected": "The connection was lost",
     "source": "Source: $name",
-    "alsoIn": "Also in",
+    "versions": "Other versions",
     "ended": "Completed",
     "ongoing": "Ongoing",
     "noSources": "No comic sources yet. Install one first to find comics you can read",

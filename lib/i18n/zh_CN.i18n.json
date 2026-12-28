@@ -1501,7 +1501,7 @@
     "stopped": "已停止",
     "disconnected": "连接中断了",
     "source": "来源：$name",
-    "alsoIn": "也在",
+    "versions": "其他版本",
     "ended": "已完结",
     "ongoing": "连载中",
     "noSources": "还没有可用的漫画源，先安装一个，才能找到可以看的漫画",

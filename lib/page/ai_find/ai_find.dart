@@ -68,7 +68,10 @@ class AiFindPick {
     tags: [for (final tag in asJsonList(json['tags'])) '$tag'],
     others: [
       for (final other in asJsonListOfMaps(json['others']))
-        ComicSimplifyEntryInfo.fromJson(other),
+        (
+          comic: ComicSimplifyEntryInfo.fromJson(asJsonMap(other['comic'])),
+          tags: [for (final tag in asJsonList(other['tags'])) '$tag'],
+        ),
     ],
   );
 
@@ -78,14 +81,17 @@ class AiFindPick {
   /// 漫画源里的真实标签；只有按标签找时才有。
   final List<String> tags;
 
-  /// 同一部漫画在别的漫画源的版本。
-  final List<ComicSimplifyEntryInfo> others;
+  /// 同一部漫画的其他版本，可能在别的漫画源；`tags` 是与这一部不一样的标签。
+  final List<({ComicSimplifyEntryInfo comic, List<String> tags})> others;
 
   Map<String, dynamic> toJson() => {
     'comic': comic.toJson(),
     'reason': reason,
     'tags': tags,
-    'others': [for (final other in others) other.toJson()],
+    'others': [
+      for (final other in others)
+        {'comic': other.comic.toJson(), 'tags': other.tags},
+    ],
   };
 }
 
@@ -160,7 +166,15 @@ class AiFindTurn {
               comic: _comicOf(pick),
               reason: '${pick['reason']}',
               tags: [for (final tag in asJsonList(pick['tags'])) '$tag'],
-              others: asJsonListOfMaps(pick['others']).map(_comicOf).toList(),
+              others: [
+                for (final other in asJsonListOfMaps(pick['others']))
+                  (
+                    comic: _comicOf(other),
+                    tags: [
+                      for (final tag in asJsonList(other['tags'])) '$tag',
+                    ],
+                  ),
+              ],
             ),
         ];
         remembered = '${result['remembered'] ?? ''}';
@@ -277,7 +291,10 @@ class AiFindChat {
   List<Map<String, String>> shown(AiFindTurn current) => [
     for (final turn in turns.takeWhile((turn) => turn != current))
       for (final pick in turn.picks)
-        for (final comic in [pick.comic, ...pick.others])
+        for (final comic in [
+          pick.comic,
+          for (final other in pick.others) other.comic,
+        ])
           {'source': comic.from, 'id': comic.id},
   ];
 
