@@ -125,7 +125,7 @@ const PROMPT: &str = "\
 - 用户问某部漫画讲什么、好不好看，对话里又没写时，先用 search_database 查它，把讲什么、评分多少直接写进 reply，只照查到的说。
 - 不是找成人漫画时，别处有就不选成人漫画源（如 禁漫天堂、e-hentai）里的；给孩子找时一律不选。
 - recommended 为 true 的是这段对话里推荐过的：用户要更多、换一批、换口味时不选；在上一批里筛选或者就是问它时才选。
-- 同一部漫画只选一个来源，选书名最吻合的，其他来源、语言、汉化或译名的版本把编号填进 others，续作和外传不算；sameTitle 为 false 的书名不完全一样，常常是另一部（如要《怪物》却搜到《怪物王女》），作者或别名对得上才选；不要选同人、画集、小说，除非用户要。
+- 同一部漫画只选一个版本，选书名最吻合的，其他来源、语言、汉化、上色或译名的版本把编号填进 others，续作和外传不算；sameTitle 为 false 的书名不完全一样，常常是另一部（如要《怪物》却搜到《怪物王女》），作者或别名对得上才选；不要选同人、画集、小说，除非用户要。
 - 用户给了图片时，先看角色名、对白和画风。能想到可能的作品就马上用 search_sources 核对这些书名；联网只搜角色名和专有名词，整句对白基本搜不到。不确定就说明是猜的。
 - 凭记忆想到的书名也要在漫画源里核对过才能推荐。没找到就如实说，把最可能的书名告诉用户，说明现有的漫画源里没有，并建议补充线索或安装更多漫画源；不要猜哪个漫画源会有。
 - 理由写一句话，说明为什么符合要求，不要剧透。你看不到搜到的漫画的画面，只写搜索结果里有的信息，没有标明的就说没有标明，题材、册数、剧情没查到就不写。不合适或没找到的不要放进 picks。
@@ -794,13 +794,20 @@ impl Finder<'_> {
         }
         let wanted = array_of(args.get("picks"));
         let mut seen = HashSet::new();
-        let chosen: Vec<(&Found, &Value)> = wanted
-            .iter()
-            .filter_map(|pick| {
-                let index = self.index_of(text_of(pick.get("ref")))?;
-                seen.insert(index).then_some((&self.found[index], pick))
-            })
-            .collect();
+        let mut chosen: Vec<(&Found, &Value)> = Vec::new();
+        for pick in wanted {
+            let Some(index) = self.index_of(text_of(pick.get("ref"))) else {
+                continue;
+            };
+            let found = &self.found[index];
+            // 同一部作品的几个版本都选了时只留第一个，别的列在它的其他版本里。
+            let is_repeat = chosen
+                .iter()
+                .any(|(first, _)| is_same_work(&first.item, &found.item));
+            if !is_repeat && seen.insert(index) {
+                chosen.push((found, pick));
+            }
+        }
         let tags = join_all(chosen.iter().map(|(found, _)| self.real_tags(found))).await;
         let refs = chosen.iter().zip(&tags);
         let unreadable: Vec<&str> = refs
@@ -1561,20 +1568,15 @@ fn is_exact_title(wanted: &str, title: &str) -> bool {
 }
 
 /// 是不是同一部作品。书名一样时，只有作者明显不同才不算；
-/// 去掉括号里的汉化组、作者等以后才一样的，还要作者对得上。书名里数字不同的是续作。
+/// 同人本常把原名、译名和汉化组写在一起，有一个名字一样、作者也对得上就算。
 fn is_same_work(a: &Value, b: &Value) -> bool {
     let [title_a, title_b] = [a, b].map(|item| text_of(item.get("title")));
     let [authors_a, authors_b] = [a, b].map(authors_of);
     let text_a = title_key(title_a) + &authors_a.concat();
     let text_b = title_key(title_b) + &authors_b.concat();
-    let [name_a, name_b] = [title_a, title_b].map(without_brackets);
-    let numbers = [&name_a, &name_b].map(|name| name.replace(|ch: char| !ch.is_ascii_digit(), ""));
-    if numbers[0] != numbers[1] {
-        return false;
-    }
     let shares_author = authors_a.iter().any(|name| text_b.contains(name))
         || authors_b.iter().any(|name| text_a.contains(name));
-    if is_exact_title(title_a, title_b) {
+    if is_same_name(title_a, title_b) {
         // 一边写的是英文名，或字形不同（浦沢直樹、浦泽直树）时，不当作不同的人。
         let native = |names: &[String]| -> String {
             let names = names.concat();
@@ -1586,7 +1588,39 @@ fn is_same_work(a: &Value, b: &Value) -> bool {
             || native_b.is_empty()
             || native_a.chars().any(|ch| native_b.contains(ch));
     }
-    shares_author && !title_key(&name_a).is_empty() && is_exact_title(&name_a, &name_b)
+    let names_b = names_in(title_b);
+    shares_author
+        && names_in(title_a)
+            .iter()
+            .any(|a| names_b.iter().any(|b| is_same_name(a, b)))
+}
+
+/// 书名一样；数字不同的是续作或另一册。
+fn is_same_name(a: &str, b: &str) -> bool {
+    let numbers = [a, b].map(|name| name.replace(|ch: char| !ch.is_ascii_digit(), ""));
+    numbers[0] == numbers[1] && is_exact_title(a, b)
+}
+
+/// 书名里的各个名字，如「[作者] 原名 | 译名 [汉化组]」里的两个；括号里的不要。
+fn names_in(title: &str) -> Vec<String> {
+    let mut depth = 0_usize;
+    let mut names = String::new();
+    for ch in title.chars() {
+        match ch {
+            '[' | '(' | '【' | '（' => {
+                depth += 1;
+                names.push('|');
+            }
+            ']' | ')' | '】' | '）' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => names.push(ch),
+            _ => {}
+        }
+    }
+    names
+        .split(['|', '｜', '/', '／'])
+        .filter(|name| title_key(name).chars().count() >= 2)
+        .map(str::to_string)
+        .collect()
 }
 
 /// 列表里写的作者；太短的认不准，不要。
@@ -1599,20 +1633,6 @@ fn authors_of(item: &Value) -> Vec<String> {
         .map(title_key)
         .filter(|name| name.len() >= 4)
         .collect()
-}
-
-fn without_brackets(title: &str) -> String {
-    let mut depth = 0_usize;
-    let mut kept = String::new();
-    for ch in title.chars() {
-        match ch {
-            '[' | '(' | '【' | '（' => depth += 1,
-            ']' | ')' | '】' | '）' => depth = depth.saturating_sub(1),
-            _ if depth == 0 => kept.push(ch),
-            _ => {}
-        }
-    }
-    kept
 }
 
 /// `text` 里有没有 `name`；英文要整个词对上，不然 rape 会匹配到 grape。
@@ -1735,6 +1755,7 @@ mod tests {
         let raw = by("夏日物语", "田中太郎");
         assert!(same(&raw, "(C99) [某汉化组] 夏日物语", "田中太郎"));
         assert!(same(&raw, "[田中太郎] 夏日物语 [中国翻译]", ""));
+        assert!(same(&raw, "暑假故事 1~4 [田中太郎] 夏日物语", ""));
         assert!(!same(&raw, "[山本一郎] 夏日物语 [中国翻译]", ""));
         assert!(!same(&raw, "夏日物语 2", "田中太郎"));
         assert!(!same(&raw, "夏日物语 外传", "田中太郎"));
