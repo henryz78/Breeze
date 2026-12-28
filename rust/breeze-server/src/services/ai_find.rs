@@ -917,6 +917,7 @@ impl Finder<'_> {
             .enumerate()
             .filter(|(index, found)| {
                 !picked.contains(index)
+                    && !is_spin_off(&chosen.item, &found.item)
                     && (named.contains(index) || is_same_work(&chosen.item, &found.item))
             })
             .map(|(_, found)| found)
@@ -1320,10 +1321,10 @@ fn tools(has_web_search: bool, closing: usize) -> Value {
                         "others": {
                             "type": "array",
                             "items": { "type": "string" },
-                            "description": "搜索结果里同一部作品其他版本的编号，没有就不填",
+                            "description": "同一部作品其他版本的编号；逐条对照搜索结果，译名不同的也算，没有就传空数组",
                         },
                     },
-                    "required": ["ref", "reason"],
+                    "required": ["ref", "reason", "others"],
                 },
             },
         }),
@@ -1595,6 +1596,14 @@ fn is_same_work(a: &Value, b: &Value) -> bool {
             .any(|a| names_b.iter().any(|b| is_same_name(a, b)))
 }
 
+/// 只有一边是外传、画集这类的，是两部作品；模型有时会当成同一部。
+fn is_spin_off(a: &Value, b: &Value) -> bool {
+    let [title_a, title_b] = [a, b].map(|item| simplify(text_of(item.get("title"))));
+    ["外传", "前传", "后传", "画集", "设定集"]
+        .iter()
+        .any(|word| title_a.contains(word) != title_b.contains(word))
+}
+
 /// 书名一样；数字不同的是续作或另一册。
 fn is_same_name(a: &str, b: &str) -> bool {
     let numbers = [a, b].map(|name| name.replace(|ch: char| !ch.is_ascii_digit(), ""));
@@ -1760,6 +1769,8 @@ mod tests {
         assert!(!same(&raw, "夏日物语 2", "田中太郎"));
         assert!(!same(&raw, "夏日物语 外传", "田中太郎"));
         assert!(!same(&raw, "[田中太郎]", "田中太郎"));
+        assert!(is_spin_off(&raw, &by("夏日物語 外傳", "")));
+        assert!(!is_spin_off(&raw, &by("夏日物语 精简版", "")));
         assert!(is_exact_title("怪物", "怪物MONSTER"));
         assert!(is_exact_title("间谍过家家", "SPYXFAMILY 間諜過家家"));
         assert!(!is_exact_title("怪物", "怪物王女"));
