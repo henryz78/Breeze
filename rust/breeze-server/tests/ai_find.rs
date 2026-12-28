@@ -373,11 +373,20 @@ async fn looks_up_comics_before_naming_them() {
     let (state, requests) = state_with_replies(vec![
         json!({ "content": "可以看《日常》" }),
         json!({ "content": "没有找到" }),
+        json!({ "content": "《日常》评分更高" }),
     ])
     .await;
 
     let events = find(&state, ask("更搞笑一点的")).await;
     assert_eq!(events.last().unwrap()["result"]["reply"], "没有找到");
+    // 推荐过的可以直接回答。
+    let mut body = ask("哪部评分更高");
+    let answer = json!({ "role": "assistant", "text": "1. 《日常》评分 8.5" });
+    let messages = body["messages"].as_array_mut().unwrap();
+    messages.insert(0, json!({ "role": "user", "text": "搞笑的" }));
+    messages.insert(1, answer);
+    let events = find(&state, body).await;
+    assert_eq!(events[0]["result"]["reply"], "《日常》评分更高");
     let requests = requests.lock().unwrap();
     let messages = requests[1].2["messages"].to_string();
     assert!(messages.contains("要先查过"), "{messages}");

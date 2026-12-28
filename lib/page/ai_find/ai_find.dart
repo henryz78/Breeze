@@ -83,13 +83,15 @@ class AiFindTurn {
   /// 已经压缩进摘要，不再发给 AI。
   bool summarized = false;
 
-  /// 给 AI 看的回答：带上推荐的编号、理由和标签，用户说「第二部」「换一批」时才知道指什么。
+  /// 给 AI 看的回答：带上推荐的编号、理由和卡片上的资料，用户说「第二部」「换一批」时才知道指什么。
   String get answer => [
     if (reply case final reply? when reply.isNotEmpty) reply,
     for (final (index, pick) in picks.indexed)
       [
         '${index + 1}. 《${pick.comic.title}》${pick.reason}',
-        if (pick.tags.isNotEmpty) '（${pick.tags.take(10).join('、')}）',
+        if ([...pick.comic.metadata, ...pick.tags.take(10)] case final info
+            when info.isNotEmpty)
+          '（${info.join('、')}）',
       ].join(),
   ].join('\n');
 

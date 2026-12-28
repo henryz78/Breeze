@@ -119,7 +119,8 @@ const PROMPT: &str = "\
 - 一般推荐 3 到 6 部。有 3 部合适的就马上交结果，不要为了凑数再查，用户不够会再要；用户在找某一部特定的漫画时，只给最像的。
 - 用户说死的条件（评分多少以上、已完结、哪种语言、不要什么）交结果前逐部核对，差一点也不选，漫画源里标了用户不要的标签也不选。符合的不够就少给，在 reply 里说清楚，问要不要放宽。
 - 推荐漫画一定要先搜索，再用 show_results 交出编号，追问时也一样；只用文字列书名，用户点不开。
-- 用户问某部漫画讲什么、好不好看时，先用 search_database 查它，把讲什么、评分多少直接写进 reply，只照查到的说。
+- 用户问的是对话里推荐过的那几部（如 第二部评分多少、哪部完结了、哪部评分最高、为什么推荐）时，先看对话里写过的：够回答就不要搜索，也不要重新推荐，直接用一两句文字回答；不够才只查缺的那几部。比较时逐部看清数字再答。
+- 用户问某部漫画讲什么、好不好看，对话里又没写时，先用 search_database 查它，把讲什么、评分多少直接写进 reply，只照查到的说。
 - 不是找成人漫画时，别处有就不选成人漫画源（如 禁漫天堂、e-hentai）里的；给孩子找时一律不选。
 - recommended 为 true 的是这段对话里推荐过的：用户要更多、换一批、换口味时不选；在上一批里筛选或者就是问它时才选。
 - 同一部漫画只选一个来源，选书名最吻合的；sameTitle 为 false 的书名不完全一样，常常是另一部（如要《怪物》却搜到《怪物王女》），作者或别名对得上才选；不要选同人、画集、小说，除非用户要。
@@ -332,7 +333,7 @@ pub async fn run(
 
         if calls.is_empty() {
             // 没有查过就写出书名：既点不开，内容也可能是编的。
-            if round == 1 && text.contains('《') {
+            if round == 1 && names_new_comic(&text, request) {
                 messages.push(json!({
                     "role": "user",
                     "content": "提到的漫画要先查过：推荐就用 search_sources 搜索，再用 show_results 交出编号；介绍某一部就用 search_database 查它。",
@@ -383,6 +384,20 @@ pub async fn run(
         }
     }
     bail!("AI 没有给出结果")
+}
+
+/// 文字里有没有写到助手在对话里还没说过的书名。
+fn names_new_comic(text: &str, request: &FindRequest) -> bool {
+    let mut known = simplify(&request.summary);
+    for message in &request.messages {
+        if message.role == "assistant" {
+            known.push_str(&simplify(&message.text));
+        }
+    }
+    text.split('《')
+        .skip(1)
+        .filter_map(|rest| rest.split_once('》'))
+        .any(|(title, _)| !known.contains(&simplify(title)))
 }
 
 /// 更早的对话太长时压缩成摘要，返回摘要和仍要原样发送的对话。
