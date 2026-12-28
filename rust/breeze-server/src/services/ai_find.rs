@@ -39,7 +39,7 @@ const TAG_CHECK_BATCH: usize = 12;
 const MAX_TAG_CHECKS: usize = 36;
 const MAX_TAG_MATCHES: usize = 10;
 /// 一部作品最多列几个其他版本。
-const MAX_VERSIONS: usize = 4;
+const MAX_VERSIONS: usize = 3;
 /// 交结果前补标签最多等多久；等不到就不显示标签。
 const DETAIL_TIMEOUT: Duration = Duration::from_secs(6);
 /// 只说明是成人漫画或同人本，漫画源不会当标签写，不能用来筛选。
@@ -899,7 +899,8 @@ impl Finder<'_> {
 
     /// 这次搜到的、同一部作品的其他版本：模型在 `others` 里指出的，加上书名对得上的。
     ///
-    /// 不判断是什么版本，只给出那边的书名和不一样的标签；没有章节的、已经单独推荐的（`picked`）不算。
+    /// 不判断是什么版本，只给出那边的书名和不一样的标签，别的漫画源排在前面；
+    /// 没有章节的、已经单独推荐的（`picked`）、同一个源里重复上传的不算。
     async fn other_versions(
         &self,
         chosen: &Found,
@@ -911,7 +912,7 @@ impl Finder<'_> {
             .iter()
             .filter_map(|name| self.index_of(name))
             .collect();
-        let versions: Vec<&Found> = self
+        let mut versions: Vec<&Found> = self
             .found
             .iter()
             .enumerate()
@@ -921,17 +922,27 @@ impl Finder<'_> {
                     && (named.contains(index) || is_same_work(&chosen.item, &found.item))
             })
             .map(|(_, found)| found)
-            .take(MAX_VERSIONS)
             .collect();
+        versions.sort_by_key(|found| found.source == chosen.source);
+        // 多查几个，去掉看不了的和重复的以后还够。
+        versions.truncate(MAX_VERSIONS * 2);
         let details = join_all(versions.iter().map(|found| self.real_tags(found))).await;
+        let title = |found: &Found| title_key(text_of(found.item.get("title")));
+        let mut listed = HashSet::from([(chosen.source.as_str(), title(chosen), Vec::new())]);
         versions
             .into_iter()
             .zip(details)
             .filter_map(|(found, details)| {
                 let mut details = details.filter(|details| self.is_allowed(found, details))?;
                 details.retain(|tag| !tags.contains(tag));
+                let mut sorted = details.clone();
+                sorted.sort();
+                if !listed.insert((found.source.as_str(), title(found), sorted)) {
+                    return None;
+                }
                 Some(json!({ "source": found.source, "item": found.item, "tags": details }))
             })
+            .take(MAX_VERSIONS)
             .collect()
     }
 

@@ -299,15 +299,17 @@ module.exports = {
 #[tokio::test]
 async fn finds_by_the_real_tags_and_skips_shown_comics() {
     let search = json!({ "names": ["流萤"], "tags": ["R18", "中文/chinese"], "exclude": ["NTR"] });
-    // 模型指出的其他版本；编号不存在的、就是这一部的不算。
-    let pick = json!({ "ref": "r1", "reason": "符合", "others": ["r1", "r2", "r9"] });
+    // 模型指出的其他版本；编号不存在的、就是这一部的、重复上传的（r2）不算。
+    let pick = json!({ "ref": "r1", "reason": "符合", "others": ["r1", "r2", "r3", "r9"] });
     let results = json!({ "reply": "好", "picks": [pick] });
     let (state, requests) = state_with_replies(vec![
         json!({ "tool_calls": [call("a", "search_by_tags", search)] }),
         json!({ "tool_calls": [call("b", "show_results", results)] }),
     ])
     .await;
-    common::install_script(&state, "tag-source", TAG_SOURCE_SCRIPT).await;
+    let repeated = "  5: ['符合的', ['中文', '全彩']],\n};\nmodule";
+    let script = TAG_SOURCE_SCRIPT.replace("};\nmodule", repeated);
+    common::install_script(&state, "tag-source", &script).await;
     let mut body = ask("再来几部");
     body["shown"] = json!([{ "source": "tag-source", "id": "1" }]);
 
@@ -326,9 +328,9 @@ async fn finds_by_the_real_tags_and_skips_shown_comics() {
     let output = messages.last().unwrap()["content"].as_str().unwrap();
     let output: Value = serde_json::from_str(output).unwrap();
     let matches = output["matches"].as_array().unwrap();
-    assert_eq!(matches.len(), 2, "{output}");
-    assert_eq!(matches[1]["title"], "流螢 英文的");
-    assert_eq!(matches[1]["missing"], json!(["中文"]));
+    assert_eq!(matches.len(), 3, "{output}");
+    assert_eq!(matches[2]["title"], "流螢 英文的");
+    assert_eq!(matches[2]["missing"], json!(["中文"]));
 }
 
 #[tokio::test]
