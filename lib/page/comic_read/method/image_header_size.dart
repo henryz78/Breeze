@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart' show Size;
+import 'package:zephyr/network/http/picture/web_image_loader.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 /// 探测时读取的最大字节数。
 ///
@@ -15,6 +17,12 @@ const int _kProbeBytes = 256 * 1024;
 Future<Size?> readImageHeaderSize(String filePath) async {
   RandomAccessFile? raf;
   try {
+    // 网页端的路径是图片地址，不能当文件打开；读不到就会整张解码，滑动时很卡。
+    if (isWeb) {
+      return parseImageHeaderSize(
+        await readWebImageHead(filePath, _kProbeBytes),
+      );
+    }
     raf = await File(filePath).open();
     final bytes = await raf.read(_kProbeBytes);
     return parseImageHeaderSize(bytes);

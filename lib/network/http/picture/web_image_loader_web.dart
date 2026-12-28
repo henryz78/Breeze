@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
+import 'dart:typed_data';
 
 import 'package:web/web.dart' as web;
 
@@ -58,6 +59,15 @@ Future<void> loadWebImage(String url) async {
       _waiting.removeLast().complete();
     }
   }
+}
+
+/// 读图片开头的 [length] 字节。图片已由 [loadWebImage] 取到，这里直接读浏览器缓存。
+Future<Uint8List> readWebImageHead(String url, int length) async {
+  final response = await web.window.fetch(url.toJS).toDart;
+  if (!response.ok) throw Exception('HTTP ${response.status}');
+  final blob = await response.blob().toDart;
+  return (await blob.slice(0, length).arrayBuffer().toDart).toDart
+      .asUint8List();
 }
 
 String? _errorMessage(String body) {
