@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -69,8 +67,7 @@ class ComicReadAppBar extends ConsumerWidget {
               ),
               child: ClipRRect(
                 borderRadius: radius,
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 10.0, sigmaY: 10.0),
+                child: CalmBackdropBlur(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: c.surface.withValues(alpha: 0.94),

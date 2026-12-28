@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:battery_plus/battery_plus.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -478,12 +477,7 @@ class _PageInfoPanel extends StatelessWidget {
       decoration: BoxDecoration(borderRadius: radius, boxShadow: shadows),
       child: ClipRRect(
         borderRadius: radius,
-        child: alpha < 1.0
-            ? BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                child: capsule,
-              )
-            : capsule,
+        child: alpha < 1.0 ? CalmBackdropBlur(child: capsule) : capsule,
       ),
     );
   }

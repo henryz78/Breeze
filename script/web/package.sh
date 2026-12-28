@@ -10,6 +10,8 @@ find "$web" -name '*.symbols' -delete
 rm -rf "$web"/canvaskit/wimp.* "$web/canvaskit/webparagraph"
 rm -rf "$web/fonts"
 cp -r "$fonts" "$web/fonts"
+mkdir -p "$web/assets/fonts"
+mv "$web/fonts/cjk-common.woff2" "$web/assets/fonts/"
 find "$web" -path "$web/fonts" -prune -o -type f -size +1k \
   \( -name '*.js' -o -name '*.mjs' -o -name '*.wasm' -o -name '*.json' -o -name '*.html' \
      -o -name '*.otf' -o -name '*.ttf' -o -name '*.txt' -o -name '*.bin' -o -name NOTICES \) -print0 |

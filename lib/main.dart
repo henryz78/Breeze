@@ -62,6 +62,7 @@ import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/util/storage/manage_cache.dart';
 import 'package:zephyr/network/server/server_auth.dart';
 import 'package:zephyr/page/ai_find/ai_find.dart';
+import 'package:zephyr/util/platform/page_background.dart';
 import 'package:zephyr/util/platform/page_reload.dart';
 import 'package:zephyr/util/rust/rust_loader.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
@@ -483,7 +484,20 @@ Future<void> _runWebClient() async {
   await AppClientModeStore.load();
 
   _watchServerAuth();
+  unawaited(_loadCommonCjkFont());
   await _startWebClient();
+}
+
+/// 引擎自带的中文字体分成一百多块，遇到新字才下载，每来一块全部文字都要重排，滚动时会卡。
+/// 这里一次载入常用字；家族名是 `CalmTheme` 回退列表里的，其余的字仍由引擎按需下载。
+Future<void> _loadCommonCjkFont() async {
+  try {
+    final loader = FontLoader('Noto Sans CJK SC')
+      ..addFont(rootBundle.load('fonts/cjk-common.woff2'));
+    await loader.load();
+  } catch (error) {
+    logger.w('常用字体加载失败，改为按需下载', error: error);
+  }
 }
 
 bool _serverLoginShown = false;
@@ -1177,6 +1191,10 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
                   alwaysVisible: globalSettingState.alwaysShowScrollbar,
                 ),
                 builder: (context, child) {
+                  setPageBackground(
+                    context.calm.bg,
+                    Theme.of(context).brightness,
+                  );
                   Widget content = Actions(
                     actions: <Type, Action<Intent>>{
                       EscapeIntent: CallbackAction<EscapeIntent>(

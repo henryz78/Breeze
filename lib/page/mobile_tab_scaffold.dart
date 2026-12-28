@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +6,7 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/page/mobile_nav_metrics.dart';
 import 'package:zephyr/page/mobile_nav_strip.dart';
 import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 class MobileTabScaffold extends StatefulWidget {
   const MobileTabScaffold({
@@ -292,15 +292,17 @@ class _FloatingBottomNavArea extends StatelessWidget {
                           ),
                           child: ClipRRect(
                             borderRadius: outerRadius,
-                            child: BackdropFilter(
-                              filter: ui.ImageFilter.blur(
-                                sigmaX: 24,
-                                sigmaY: 24,
-                              ),
+                            child: CalmBackdropBlur(
+                              sigma: 24,
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
                                   color: c.surface.withValues(
-                                    alpha: isDark ? 0.72 : 0.80,
+                                    // 网页端没有模糊，底色要更实才看得清。
+                                    alpha: isWeb
+                                        ? 0.96
+                                        : isDark
+                                        ? 0.72
+                                        : 0.80,
                                   ),
                                   borderRadius: outerRadius,
                                   // 浅色下不使用深色描边，靠柔和投影与磨砂底色区分边缘；

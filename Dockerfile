@@ -6,11 +6,14 @@
 FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS web-build
 ARG FLUTTER_VERSION=3.50.0
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends brotli ca-certificates curl git python3 unzip xz-utils \
+    && apt-get install -y --no-install-recommends brotli ca-certificates curl git python3 python3-pip unzip xz-utils \
     && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git /opt/flutter
 ENV PATH=/opt/flutter/bin:$PATH
 RUN flutter config --no-analytics && flutter precache --web --no-android --no-ios
+
+# 裁剪中文字体用；Debian 自带的 fonttools 太旧，读不了 Google 的 woff2。
+RUN pip install --no-cache-dir --break-system-packages fonttools==4.68.0 brotli==1.2.1
 
 WORKDIR /src
 COPY pubspec.yaml pubspec.lock ./

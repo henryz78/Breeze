@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -65,8 +64,7 @@ class _SliderWidgetState extends ConsumerState<SliderWidget> {
     return Expanded(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(24),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: CalmBackdropBlur(
           child: Container(
             height: 52,
             padding: const EdgeInsets.symmetric(horizontal: 10),

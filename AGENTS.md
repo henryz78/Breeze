@@ -371,7 +371,9 @@ Web 端 = `flutter build web` + `rust/breeze-server`：界面与业务代码和 
   `breeze.reading_time` 名下，每天一个键；其余数字由 `lib/page/stats/reading_stats.dart` 从历史、已读、收藏、追更现算。
   插件的标签、作者类型名不统一，新插件没进排行时看这个文件里的类型列表。
 - **字体**：中文等回退字体由 `script/web/fetch_fonts.py` 下载进部署包，网页不访问外部网站；
-  升级 Flutter 后重新运行即可。
+  升级 Flutter 后重新运行即可。脚本还会把常用字合成一个 `cjk-common.woff2`，启动时一次载入，
+  避免浏览时逐块下载、反复重排文字。
+- **毛玻璃**：用 `CalmBackdropBlur`，网页端会去掉模糊；直接写 `BackdropFilter` 会让手机滑动掉帧。
 - **本地调试**：先启动服务端，再用同源代理把 `/api` 转给它、其余转给 `flutter run -d web-server`；
   Web 端只访问同源的 `/api`。
 

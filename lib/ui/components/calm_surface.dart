@@ -1,5 +1,26 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/ui/theme/calm_theme.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
+
+/// 毛玻璃背景。
+///
+/// 网页端不模糊：背后的画面一滚动，浏览器每帧都要重新读取并模糊一次，手机上会掉帧。
+class CalmBackdropBlur extends StatelessWidget {
+  const CalmBackdropBlur({super.key, required this.child, this.sigma = 10});
+
+  final Widget child;
+  final double sigma;
+
+  @override
+  Widget build(BuildContext context) => isWeb
+      ? child
+      : BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+          child: child,
+        );
+}
 
 /// 轻盈浮空卡片：大圆角 + 极轻弥散阴影，去厚重边框。
 class CalmCard extends StatelessWidget {

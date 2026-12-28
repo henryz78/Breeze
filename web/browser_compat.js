@@ -42,3 +42,15 @@ addEventListener('contextmenu', (event) => {
   if (target?.closest?.(editable) || active?.matches?.(editable)) return;
   event.preventDefault();
 });
+
+// 键盘弹出时浏览器会把页面往上推，让输入框露出来；App 自己也会避让键盘，
+// 两次叠加后输入框下面就空出一块，所以把页面推回原位。用户双指放大时不处理。
+const viewport = window.visualViewport;
+const undoKeyboardPan = () => {
+  if (viewport.scale > 1.01 || viewport.offsetTop < 1) return;
+  window.scrollTo(0, 0);
+  // Chrome 的 scrollTo 不移动可视区域，要用 scrollIntoView。
+  document.querySelector('flutter-view')?.scrollIntoView({ block: 'start', inline: 'start' });
+};
+viewport?.addEventListener('resize', undoKeyboardPan);
+viewport?.addEventListener('scroll', undoKeyboardPan);
