@@ -1772,6 +1772,9 @@ class _Translations$aiFind$en_US extends Translations$aiFind$zh_CN {
 	@override String get stopped => 'Stopped';
 	@override String get disconnected => 'The connection was lost';
 	@override String source({required Object name}) => 'Source: ${name}';
+	@override String get alsoIn => 'Also in';
+	@override String get ended => 'Completed';
+	@override String get ongoing => 'Ongoing';
 	@override String get noSources => 'No comic sources yet. Install one first to find comics you can read';
 	@override String get installSources => 'Install comic sources';
 	@override String get reviewTitle => 'Worth reading?';
@@ -3695,6 +3698,9 @@ extension on TranslationsEnUs {
 			'aiFind.stopped' => 'Stopped',
 			'aiFind.disconnected' => 'The connection was lost',
 			'aiFind.source' => ({required Object name}) => 'Source: ${name}',
+			'aiFind.alsoIn' => 'Also in',
+			'aiFind.ended' => 'Completed',
+			'aiFind.ongoing' => 'Ongoing',
 			'aiFind.noSources' => 'No comic sources yet. Install one first to find comics you can read',
 			'aiFind.installSources' => 'Install comic sources',
 			'aiFind.reviewTitle' => 'Worth reading?',

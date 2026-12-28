@@ -518,6 +518,28 @@ async fn recommends_only_comics_with_chapters() {
 }
 
 #[tokio::test]
+async fn lists_other_sources_of_the_same_comic() {
+    let search = json!({ "titles": ["堀与宫村"] });
+    let results = json!({ "reply": "好", "picks": [{ "ref": "r1", "reason": "好看" }] });
+    let (state, _) = state_with_replies(vec![
+        json!({ "tool_calls": [call("a", "search_sources", search)] }),
+        json!({ "tool_calls": [call("b", "show_results", results)] }),
+    ])
+    .await;
+    for uuid in ["one", "two"] {
+        let script = SOURCE_SCRIPT.replace("ai-source", uuid);
+        common::install_script(&state, uuid, &script).await;
+    }
+
+    let events = find(&state, ask("找一部")).await;
+    let pick = &events.last().unwrap()["result"]["picks"][0];
+    let others = pick["others"].as_array().unwrap();
+    assert_eq!(others.len(), 1, "{pick}");
+    assert_eq!(others[0]["item"]["id"], "real");
+    assert_ne!(others[0]["source"], pick["source"]);
+}
+
+#[tokio::test]
 async fn hands_back_picks_with_unwanted_tags() {
     let finish = |id: &str, avoid: Value, picks: Value| {
         let args = json!({ "reply": "结果", "avoid": avoid, "picks": picks });

@@ -34,6 +34,23 @@ const _result = {
           'cover': {'url': 'https://example.com/a.jpg', 'path': 'a.jpg'},
           'metadata': <Object>[],
         },
+        'others': [
+          {
+            'source': 'plugin-b',
+            'item': {
+              'id': 'b-1',
+              'title': '堀与宫村',
+              'cover': {'url': 'https://example.com/b.jpg', 'path': 'b.jpg'},
+              'metadata': [
+                {
+                  'type': 'status',
+                  'name': '状态',
+                  'value': ['END'],
+                },
+              ],
+            },
+          },
+        ],
       },
     ],
   },
@@ -98,6 +115,7 @@ void main() {
     final chat = AiFindChat(turns: [first, failed, next]);
     expect(chat.shown(next), [
       {'source': 'plugin-a', 'id': '42'},
+      {'source': 'plugin-b', 'id': 'b-1'},
     ]);
     expect(chat.messages(next), [
       {'role': 'user', 'text': '校园恋爱'},
@@ -252,6 +270,8 @@ void main() {
     unawaited(connections.last.close());
     await settle();
     expect(find.text('中文 · 純愛'), findsOneWidget);
+    expect(find.text(t.aiFind.source(name: 'plugin-a')), findsOneWidget);
+    expect(find.text('plugin-b'), findsOneWidget);
     expect(find.text(t.aiFind.remembered(note: '不看 NTR')), findsOneWidget);
     await tester.ensureVisible(find.text(t.aiFind.more));
     await settle();
@@ -259,6 +279,7 @@ void main() {
     await settle();
     expect(bodies.last['shown'], [
       {'source': 'plugin-a', 'id': '42'},
+      {'source': 'plugin-b', 'id': 'b-1'},
     ]);
     expect((bodies.last['messages'] as List).last, {
       'role': 'user',

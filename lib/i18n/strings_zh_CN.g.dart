@@ -4673,6 +4673,15 @@ class Translations$aiFind$zh_CN {
 	/// zh-CN: '来源：$name'
 	String source({required Object name}) => '来源：${name}';
 
+	/// zh-CN: '也在'
+	String get alsoIn => '也在';
+
+	/// zh-CN: '已完结'
+	String get ended => '已完结';
+
+	/// zh-CN: '连载中'
+	String get ongoing => '连载中';
+
 	/// zh-CN: '还没有可用的漫画源，先安装一个，才能找到可以看的漫画'
 	String get noSources => '还没有可用的漫画源，先安装一个，才能找到可以看的漫画';
 
@@ -7232,6 +7241,9 @@ extension on Translations {
 			'aiFind.stopped' => '已停止',
 			'aiFind.disconnected' => '连接中断了',
 			'aiFind.source' => ({required Object name}) => '来源：${name}',
+			'aiFind.alsoIn' => '也在',
+			'aiFind.ended' => '已完结',
+			'aiFind.ongoing' => '连载中',
 			'aiFind.noSources' => '还没有可用的漫画源，先安装一个，才能找到可以看的漫画',
 			'aiFind.installSources' => '去安装漫画源',
 			'aiFind.reviewTitle' => '值不值得看',

@@ -15,8 +15,12 @@ import 'package:zephyr/plugin/local_comic_plugin.dart';
 import 'package:zephyr/provider/plugin_registry_provider.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/ui/ui.dart';
-import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
+import 'package:zephyr/util/text/chinese_convert.dart';
+import 'package:zephyr/widgets/comic_cover_transition.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.dart';
+import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
+import 'package:zephyr/widgets/comic_simplify_entry/detail_columns.dart';
+import 'package:zephyr/widgets/comic_simplify_entry/favorite_badge.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 const int _maxImageBytes = 10 * 1024 * 1024;
@@ -683,7 +687,7 @@ class _TurnView extends StatelessWidget {
                 child: _InstallSourcesButton(),
               ),
             ),
-          for (final pick in turn.picks) _PickView(pick: pick),
+          if (turn.picks.isNotEmpty) _Picks(picks: turn.picks),
           if (onMore != null && turn.picks.isNotEmpty)
             Align(
               alignment: Alignment.centerLeft,
@@ -712,59 +716,228 @@ class _TurnView extends StatelessWidget {
   };
 }
 
-class _PickView extends ConsumerWidget {
-  const _PickView({required this.pick});
+/// 推荐的漫画排成小卡片，宽屏两列，同一行一样高。
+class _Picks extends StatelessWidget {
+  const _Picks({required this.picks});
+
+  final List<AiFindPick> picks;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = detailColumnCount(constraints.maxWidth);
+        return Column(
+          children: [
+            for (var start = 0; start < picks.length; start += columns)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 10,
+                    children: [
+                      for (var i = start; i < start + columns; i++)
+                        Expanded(
+                          child: i < picks.length
+                              ? _PickCard(pick: picks[i])
+                              : const SizedBox.shrink(),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _PickCard extends ConsumerWidget {
+  const _PickCard({required this.pick});
 
   final AiFindPick pick;
+
+  void _open(
+    BuildContext context,
+    ComicSimplifyEntryInfo comic, {
+    ComicCoverFlight? coverFlight,
+  }) {
+    context.pushRoute(
+      ComicInfoRoute(
+        coverFlight: coverFlight,
+        comicId: comic.id,
+        type: ComicEntryType.normal,
+        from: comic.from,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.calm;
     final m = context.calmMetrics;
     final registry = ref.watch(pluginRegistryProvider);
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        // 卡片有最大宽度并且居中，不限制的话会和文字对不齐。
-        constraints: const BoxConstraints(maxWidth: kDetailRowMaxWidth),
-        padding: const EdgeInsets.only(top: 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ComicSimplifyEntry(
-              info: pick.comic,
-              type: ComicEntryType.normal,
-              detailed: true,
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(6, 8, 6, 0),
-              child: Text(
-                pick.reason,
-                style: TextStyle(
-                  fontSize: m.bodyCompact,
-                  color: c.text,
-                  height: 1.5,
+    final comic = pick.comic;
+    // 资料形如「分类: 校园 / 恋爱」「状态: END」：多个值的当作标签，单个值的跟在作者后面。
+    final facts = [comic.author.trim()];
+    final tags = <String>[];
+    for (final line in comic.metadata) {
+      final value = line.substring(line.indexOf(': ') + 1).trim();
+      if (value.contains(' / ')) {
+        tags.addAll(value.split(' / '));
+      } else {
+        facts.add(switch (value) {
+          'END' => t.aiFind.ended,
+          'ONGOING' => t.aiFind.ongoing,
+          _ => value,
+        });
+      }
+    }
+    facts.removeWhere((fact) => fact.isEmpty);
+    tags.addAll(pick.tags);
+    final small = TextStyle(fontSize: m.label, color: c.text2, height: 1.4);
+    return CalmCard(
+      padding: EdgeInsets.zero,
+      radius: 14,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => _open(
+            context,
+            comic,
+            coverFlight: CoverWidget.flightFrom(context, title: comic.title),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    width: 96,
+                    height: 128,
+                    child: CoverWidget(
+                      fileServer: comic.fileServer,
+                      path: comic.path,
+                      id: comic.id,
+                      pictureType: comic.pictureType,
+                      from: comic.from,
+                      cornerRadius: 8,
+                      width: 96,
+                      height: 128,
+                      foreground: Stack(
+                        children: [
+                          Positioned(
+                            left: 6,
+                            top: 6,
+                            child: ComicFavoriteBadge(
+                              from: comic.from,
+                              comicId: comic.id,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            if (pick.tags.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
-                child: Text(
-                  pick.tags.join(' · '),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: m.label, color: c.text2),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 4,
+                        children: [
+                          Text(
+                            convertChineseForDisplay(comic.title),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: m.body,
+                              fontWeight: FontWeight.w600,
+                              color: c.text,
+                              height: 1.3,
+                            ),
+                          ),
+                          if (facts.isNotEmpty)
+                            Text(
+                              convertChineseForDisplay(facts.join(' · ')),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: small,
+                            ),
+                          Text(
+                            pick.reason,
+                            maxLines: 4,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: m.bodyCompact,
+                              color: c.text,
+                              height: 1.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 2,
+                          children: [
+                            if (tags.isNotEmpty)
+                              Text(
+                                convertChineseForDisplay(tags.join(' · ')),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: small,
+                              ),
+                            Wrap(
+                              spacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  t.aiFind.source(
+                                    name: registry.pluginName(comic.from),
+                                  ),
+                                  style: small,
+                                ),
+                                if (pick.others.isNotEmpty)
+                                  Text(t.aiFind.alsoIn, style: small),
+                                for (final other in pick.others)
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(6),
+                                    onTap: () => _open(context, other),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 3,
+                                      ),
+                                      child: Text(
+                                        registry.pluginName(other.from),
+                                        style: small.copyWith(
+                                          color: c.accent,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(6, 2, 6, 0),
-              child: Text(
-                t.aiFind.source(name: registry.pluginName(pick.comic.from)),
-                style: TextStyle(fontSize: m.caption, color: c.text2),
-              ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

@@ -815,28 +815,27 @@ impl Finder<'_> {
             .zip(tags)
             .filter_map(|(chosen, tags)| Some((chosen, tags?)))
             .collect();
-        let avoided = |tags: &[String]| {
-            let text = simplify(&tags.join(" / "));
-            self.avoid.iter().any(|name| mentions(&text, name))
-        };
         let refused: Vec<&str> = chosen
             .iter()
-            .filter(|(_, tags)| avoided(tags))
+            .filter(|(_, tags)| self.is_avoided(tags))
             .map(|((_, pick), _)| text_of(pick.get("ref")))
             .collect();
         if can_retry && !refused.is_empty() {
             let refused = refused.join("、");
             bail!("{refused} 标了用户不要的标签，去掉或换掉后重新提交，不要替它们找理由");
         }
+        let chosen: Vec<_> = chosen
+            .into_iter()
+            .filter(|((found, _), tags)| self.is_allowed(found, tags))
+            .collect();
+        let others = chosen
+            .iter()
+            .map(|((found, _), _)| self.other_sources(found));
+        let others = join_all(others).await;
         let picks: Vec<Value> = chosen
             .into_iter()
-            .filter(|(_, tags)| !avoided(tags))
-            .filter(|((found, _), tags)| {
-                let text = simplify(&tags.join(" / "));
-                let by_title = found.tags.is_empty();
-                !is_underage(&text) && (self.adult || !by_title || !is_fan_work(&found.item, &text))
-            })
-            .map(|((found, pick), mut tags)| {
+            .zip(others)
+            .map(|(((found, pick), mut tags), others)| {
                 // 卡片上已经有的不用再显示一遍。
                 let on_card = tags_of(&found.item);
                 tags.retain(|tag| !on_card.contains(tag));
@@ -845,6 +844,7 @@ impl Finder<'_> {
                     "item": found.item,
                     "tags": tags,
                     "reason": text_of(pick.get("reason")),
+                    "others": others,
                 })
             })
             .collect();
@@ -861,6 +861,43 @@ impl Finder<'_> {
             "picks": picks,
             "remembered": if remembered { note } else { "" },
         }))
+    }
+
+    fn is_avoided(&self, tags: &[String]) -> bool {
+        let text = simplify(&tags.join(" / "));
+        self.avoid.iter().any(|name| mentions(&text, name))
+    }
+
+    fn is_allowed(&self, found: &Found, tags: &[String]) -> bool {
+        let text = simplify(&tags.join(" / "));
+        let by_title = found.tags.is_empty();
+        !self.is_avoided(tags)
+            && !is_underage(&text)
+            && (self.adult || !by_title || !is_fan_work(&found.item, &text))
+    }
+
+    /// 这次搜索里，同一部漫画在别的漫画源的版本，每个源一个；没有章节的不算。
+    async fn other_sources(&self, chosen: &Found) -> Vec<Value> {
+        let title = text_of(chosen.item.get("title"));
+        let mut seen = HashSet::from([chosen.source.as_str()]);
+        let same: Vec<&Found> = self
+            .found
+            .iter()
+            .filter(|found| {
+                is_exact_title(title, text_of(found.item.get("title")))
+                    && may_share_author(&chosen.item, &found.item)
+                    && seen.insert(found.source.as_str())
+            })
+            .collect();
+        let tags = join_all(same.iter().map(|found| self.real_tags(found))).await;
+        same.into_iter()
+            .zip(tags)
+            .filter(|(found, tags)| {
+                let tags = tags.as_ref();
+                tags.is_some_and(|tags| self.is_allowed(found, tags))
+            })
+            .map(|(found, _)| json!({ "source": found.source, "item": found.item }))
+            .collect()
     }
 
     /// 没有章节时返回 `None`；没来得及打开详情的不显示标签。
@@ -1491,6 +1528,23 @@ fn is_exact_title(wanted: &str, title: &str) -> bool {
     wanted == title
 }
 
+/// 同名的两部是不是可能出自同一位作者；没写作者或写的是英文名时看不出来，当作可能。
+fn may_share_author(a: &Value, b: &Value) -> bool {
+    let author_of = |item: &Value| -> String {
+        let entries = array_of(item.get("metadata")).iter();
+        let names = entries
+            .filter(|entry| text_of(entry.get("type")) == "author")
+            .flat_map(|entry| array_of(entry.get("value")))
+            .map(name_of)
+            .collect::<String>();
+        let mut names = title_key(&names);
+        names.retain(|ch| !ch.is_ascii());
+        names
+    };
+    let (a, b) = (author_of(a), author_of(b));
+    a.is_empty() || b.is_empty() || a.chars().any(|ch| b.contains(ch))
+}
+
 /// `text` 里有没有 `name`；英文要整个词对上，不然 rape 会匹配到 grape。
 fn mentions(text: &str, name: &str) -> bool {
     let is_word = |ch: Option<char>| ch.is_some_and(|ch| ch.is_ascii_alphanumeric());
@@ -1598,6 +1652,13 @@ mod tests {
         assert!(same_title("排球少年", "排球少年!!"));
         assert!(!same_title("堀与宫村", "辉夜大小姐"));
         assert!(!same_title("!!", "排球少年"));
+        let by = |name: &str| {
+            let author = json!({ "type": "author", "value": [{ "name": name }] });
+            json!({ "metadata": [author] })
+        };
+        assert!(may_share_author(&by("古館春一"), &by("古馆春一")));
+        assert!(may_share_author(&by("古館春一"), &by("Haruichi Furudate")));
+        assert!(!may_share_author(&by("古館春一"), &by("浦沢直樹")));
         assert!(is_exact_title("怪物", "怪物MONSTER"));
         assert!(is_exact_title("间谍过家家", "SPYXFAMILY 間諜過家家"));
         assert!(!is_exact_title("怪物", "怪物王女"));

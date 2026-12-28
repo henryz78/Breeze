@@ -59,12 +59,17 @@ class AiFindPick {
     required this.comic,
     required this.reason,
     this.tags = const [],
+    this.others = const [],
   });
 
   factory AiFindPick.fromJson(Map<String, dynamic> json) => AiFindPick(
     comic: ComicSimplifyEntryInfo.fromJson(asJsonMap(json['comic'])),
     reason: '${json['reason']}',
     tags: [for (final tag in asJsonList(json['tags'])) '$tag'],
+    others: [
+      for (final other in asJsonListOfMaps(json['others']))
+        ComicSimplifyEntryInfo.fromJson(other),
+    ],
   );
 
   final ComicSimplifyEntryInfo comic;
@@ -73,10 +78,14 @@ class AiFindPick {
   /// 漫画源里的真实标签；只有按标签找时才有。
   final List<String> tags;
 
+  /// 同一部漫画在别的漫画源的版本。
+  final List<ComicSimplifyEntryInfo> others;
+
   Map<String, dynamic> toJson() => {
     'comic': comic.toJson(),
     'reason': reason,
     'tags': tags,
+    'others': [for (final other in others) other.toJson()],
   };
 }
 
@@ -148,18 +157,22 @@ class AiFindTurn {
         picks = [
           for (final pick in asJsonList(result['picks']).map(asJsonMap))
             AiFindPick(
-              comic: unifiedComicFromPluginSearchItem(
-                UnifiedPluginSearchItem.fromMap(asJsonMap(pick['item'])),
-                '${pick['source']}',
-              ).toSimplifyEntryInfo(),
+              comic: _comicOf(pick),
               reason: '${pick['reason']}',
               tags: [for (final tag in asJsonList(pick['tags'])) '$tag'],
+              others: asJsonListOfMaps(pick['others']).map(_comicOf).toList(),
             ),
         ];
         remembered = '${result['remembered'] ?? ''}';
         reply = '${result['reply']}';
     }
   }
+
+  static ComicSimplifyEntryInfo _comicOf(Map<String, dynamic> found) =>
+      unifiedComicFromPluginSearchItem(
+        UnifiedPluginSearchItem.fromMap(asJsonMap(found['item'])),
+        '${found['source']}',
+      ).toSimplifyEntryInfo();
 }
 
 /// 对话记录里的一项。
@@ -264,7 +277,8 @@ class AiFindChat {
   List<Map<String, String>> shown(AiFindTurn current) => [
     for (final turn in turns.takeWhile((turn) => turn != current))
       for (final pick in turn.picks)
-        {'source': pick.comic.from, 'id': pick.comic.id},
+        for (final comic in [pick.comic, ...pick.others])
+          {'source': comic.from, 'id': comic.id},
   ];
 
   /// 处理查找 [current] 时服务器推来的一条事件。
