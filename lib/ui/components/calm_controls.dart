@@ -265,6 +265,7 @@ class CalmTextField extends StatefulWidget {
     this.keyboardType,
     this.autofillHints,
     this.autofocus = false,
+    this.onTapOutside,
   });
 
   final TextEditingController? controller;
@@ -279,6 +280,9 @@ class CalmTextField extends StatefulWidget {
   final TextInputType? keyboardType;
   final Iterable<String>? autofillHints;
   final bool autofocus;
+
+  /// 不设时按系统习惯：网页端手指一碰到外面就收起键盘。
+  final TapRegionCallback? onTapOutside;
 
   @override
   State<CalmTextField> createState() => _CalmTextFieldState();
@@ -369,6 +373,7 @@ class _CalmTextFieldState extends State<CalmTextField> {
                   autofocus: widget.autofocus,
                   onChanged: widget.onChanged,
                   onSubmitted: widget.onSubmitted,
+                  onTapOutside: widget.onTapOutside,
                   textAlignVertical: TextAlignVertical.center,
                   strutStyle: calmStrut(m.bodyLarge),
                   style: inputStyle,

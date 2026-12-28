@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -305,6 +306,44 @@ void main() {
     expect(find.text('中文 · 純愛'), findsOneWidget);
     expect(find.text('two'), findsOneWidget);
     expect((await AiFindOptions.load()).thinking, isTrue);
+
+    // 键盘弹出后停在最后；滑动不收键盘，点空白处才收。
+    final position = tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(ListView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+    final focus = tester
+        .widget<EditableText>(find.byType(EditableText))
+        .focusNode;
+    await tester.tap(find.byType(TextField));
+    await settle();
+    position.jumpTo(0);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+    addTearDown(tester.view.resetViewInsets);
+    await settle();
+    expect(position.pixels, greaterThan(0));
+    expect(position.pixels, position.maxScrollExtent);
+    await tester.drag(
+      find.byType(ListView),
+      const Offset(0, 60),
+      kind: PointerDeviceKind.mouse,
+    );
+    await settle();
+    expect(focus.hasFocus, isTrue);
+    await tester.tapAt(
+      tester.getTopLeft(find.byType(ListView)) + const Offset(4, 4),
+      kind: PointerDeviceKind.mouse,
+    );
+    await settle();
+    expect(focus.hasFocus, isFalse);
+    tester.view.resetViewInsets();
+    await settle();
 
     // 新对话不影响旧的，旧的可以从对话记录里打开或删除。
     await tap(find.byTooltip(t.aiFind.newChat));

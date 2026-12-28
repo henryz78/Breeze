@@ -45,6 +45,8 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
   List<String> _models = const [];
   AiFindOptions _options = const AiFindOptions();
 
+  double _keyboardHeight = 0;
+
   /// 正在进行的查找；取消订阅会断开连接，服务器随之停止。
   AiFindTurn? _current;
   StreamSubscription<Map<String, dynamic>>? _subscription;
@@ -69,6 +71,15 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
             : await AiFindChat.load(chats.first.id);
       }),
     );
+  }
+
+  /// 键盘弹出时，把最后的内容留在输入框上方。
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final height = MediaQuery.viewInsetsOf(context).bottom;
+    if (height > _keyboardHeight) _scrollToEnd();
+    _keyboardHeight = height;
   }
 
   Future<void> _loadOptions() => _try(() async {
@@ -163,6 +174,7 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
     _turns.add(turn);
     _input.clear();
     _image = null;
+    _closeKeyboard();
     unawaited(_run(turn));
   }
 
@@ -267,6 +279,8 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
     }
   }
 
+  void _closeKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
+
   void _scrollToEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scroll.hasClients) return;
@@ -303,30 +317,35 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
       body: Column(
         children: [
           Expanded(
-            child: _isLoading
-                ? const Center(child: CalmLoading())
-                : _turns.isEmpty
-                ? _Welcome(
-                    onExample: (text) => _input.text = text,
-                    onByTaste: () => _ask(t.aiFind.byTaste),
-                  )
-                : ListView(
-                    controller: _scroll,
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                    children: [
-                      for (final turn in _turns)
-                        _TurnView(
-                          key: ObjectKey(turn),
-                          turn: turn,
-                          onRetry: turn == _turns.last && _current == null
-                              ? () => _run(turn)
-                              : null,
-                          onMore: turn == _turns.last && _current == null
-                              ? () => _ask(t.aiFind.more)
-                              : null,
-                        ),
-                    ],
-                  ),
+            // 滑动时不收键盘，点一下空白处才收。
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: _closeKeyboard,
+              child: _isLoading
+                  ? const Center(child: CalmLoading())
+                  : _turns.isEmpty
+                  ? _Welcome(
+                      onExample: (text) => _input.text = text,
+                      onByTaste: () => _ask(t.aiFind.byTaste),
+                    )
+                  : ListView(
+                      controller: _scroll,
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      children: [
+                        for (final turn in _turns)
+                          _TurnView(
+                            key: ObjectKey(turn),
+                            turn: turn,
+                            onRetry: turn == _turns.last && _current == null
+                                ? () => _run(turn)
+                                : null,
+                            onMore: turn == _turns.last && _current == null
+                                ? () => _ask(t.aiFind.more)
+                                : null,
+                          ),
+                      ],
+                    ),
+            ),
           ),
           _buildComposer(context),
         ],
@@ -424,6 +443,7 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
                   controller: _input,
                   hintText: t.aiFind.hint,
                   onSubmitted: (_) => _send(),
+                  onTapOutside: (_) {},
                 ),
               ),
               const SizedBox(width: 6),
