@@ -32,7 +32,10 @@ async fn answer(State(mock): State<Mock>, request: Request) -> Response {
     let body = axum::body::to_bytes(request.into_body(), usize::MAX)
         .await
         .unwrap();
-    let body = serde_json::from_slice(&body).unwrap();
+    // GET 没有 body。
+    let body: Value = serde_json::from_slice(&body).unwrap_or_default();
+    let effort = body["reasoning_effort"].as_str();
+    let is_rejected = body["model"] == "always-thinks" && matches!(effort, Some("off" | "none"));
     mock.requests
         .lock()
         .unwrap()
@@ -53,6 +56,17 @@ async fn answer(State(mock): State<Mock>, request: Request) -> Response {
         }
         // 联网搜索坏掉时不应中断查找。
         "/search" => (StatusCode::TOO_MANY_REQUESTS, "quota").into_response(),
+        "/v1/models" => {
+            let models = json!([
+                { "id": "a", "name": "A", "supported_endpoints": ["/chat/completions"] },
+                { "id": "b", "supported_endpoints": ["/messages"] },
+                { "id": "c" },
+            ]);
+            Json(json!({ "data": models })).into_response()
+        }
+        "/v1/chat/completions" if is_rejected => {
+            (StatusCode::BAD_REQUEST, "unsupported reasoning_effort").into_response()
+        }
         "/v1/chat/completions" => {
             let mut replies = mock.replies.lock().unwrap();
             if replies.is_empty() {
@@ -86,7 +100,7 @@ async fn state_with_replies(replies: Vec<Value>) -> (breeze_server::state::AppSt
         let options = [
             ("BREEZE_AI_BASE_URL", url.as_str()),
             ("BREEZE_AI_KEY", "ai-key"),
-            ("BREEZE_AI_MODEL", "test-model"),
+            ("BREEZE_AI_MODEL", "test-model,always-thinks"),
             (
                 "BREEZE_AI_EXTRA_BODY",
                 r#"{ "thinking": "off", "model": "x" }"#,
@@ -309,6 +323,47 @@ async fn finds_by_the_real_tags_and_skips_shown_comics() {
     assert_eq!(matches.len(), 2, "{output}");
     assert_eq!(matches[1]["title"], "流螢 英文的");
     assert_eq!(matches[1]["missing"], json!(["中文"]));
+}
+
+#[tokio::test]
+async fn uses_the_chosen_model_and_turns_off_thinking() {
+    let results = json!({ "reply": "你好", "picks": [] });
+    let finish = json!({ "tool_calls": [call("a", "show_results", results)] });
+    let (state, requests) = state_with_replies(vec![finish; 3]).await;
+    let router = app(state.clone());
+    let models = common::get(&router, "/api/v1/ai/models").await.json();
+    assert_eq!(models["models"], json!(["test-model", "always-thinks"]));
+
+    let mut body = ask("你好");
+    body["model"] = json!("always-thinks");
+    for _ in 0..2 {
+        let events = find(&state, body.clone()).await;
+        assert_eq!(events.last().unwrap()["type"], "result", "{events:?}");
+    }
+    // 没有勾选的模型不能用，换成默认的。
+    body["model"] = json!("expensive");
+    body["thinking"] = json!(true);
+    find(&state, body).await;
+    let sent: Vec<Value> = requests
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, _, body)| json!([body["model"], body["reasoning_effort"]]))
+        .collect();
+    let expected = json!([
+        ["always-thinks", "off"],
+        ["always-thinks", "none"],
+        ["always-thinks", "low"],
+        // 试出来以后就直接用。
+        ["always-thinks", "low"],
+        ["test-model", null],
+    ]);
+    assert_eq!(json!(sent), expected);
+
+    // 只列出能对话的模型。
+    let listed = common::get(&router, "/api/v1/admin/ai-models").await;
+    let expected = json!([{ "id": "a", "name": "A" }, { "id": "c", "name": "" }]);
+    assert_eq!(listed.json()["models"], expected, "{}", listed.text());
 }
 
 #[tokio::test]

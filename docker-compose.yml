@@ -20,11 +20,11 @@ services:
     #   # AI 找漫画，前三项都填才启用；后面的可不填。
     #   BREEZE_AI_BASE_URL: "https://api.commandcode.ai/provider/v1"
     #   BREEZE_AI_KEY: "接口密钥"
-    #   BREEZE_AI_MODEL: "模型名"
+    #   BREEZE_AI_MODEL: "模型名，多个用逗号隔开"
     #   # 联网搜索。
     #   BREEZE_TAVILY_KEY: "Tavily 密钥"
-    #   # 附加到模型请求里的参数，这里是在 Command Code 上关闭思考。
-    #   BREEZE_AI_EXTRA_BODY: '{"reasoning_effort":"off"}'
+    #   # 附加到模型请求里的参数。
+    #   BREEZE_AI_EXTRA_BODY: '{"temperature":0.5}'
     restart: unless-stopped
 
 volumes:

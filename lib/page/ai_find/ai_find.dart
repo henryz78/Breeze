@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:uuid/uuid.dart';
 import 'package:zephyr/database/plugin_config.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/main.dart' show database;
 import 'package:zephyr/page/search_result/models/unified_plugin_search.dart';
 import 'package:zephyr/util/json/json_value.dart';
 import 'package:zephyr/widgets/comic_entry/models/unified_comic_list_item_mapper.dart';
@@ -25,6 +26,31 @@ abstract final class AiTaste {
 
   static Future<void> save(String notes) =>
       savePluginConfigValue(_configName, 'notes', notes.trim());
+}
+
+/// 对话页选的模型和思考开关，换设备后还在。
+class AiFindOptions {
+  const AiFindOptions({this.model = '', this.thinking = false});
+
+  static const String _configName = 'breeze.ai_find';
+
+  /// 为空时用默认的模型。
+  final String model;
+  final bool thinking;
+
+  static Future<AiFindOptions> load() async {
+    final text = await loadPluginConfigValueJson(_configName, 'options', '{}');
+    final options = asJsonMap((jsonDecode(text) as Map)['value']);
+    return AiFindOptions(
+      model: '${options['model'] ?? ''}',
+      thinking: options['thinking'] == true,
+    );
+  }
+
+  Future<void> save() => savePluginConfigValue(_configName, 'options', {
+    'model': model,
+    'thinking': thinking,
+  });
 }
 
 /// 推荐的一部漫画。
@@ -136,13 +162,20 @@ class AiFindTurn {
   }
 }
 
+/// 对话记录里的一项。
+typedef AiFindChatInfo = ({String id, String title, DateTime time});
+
 /// 一段对话，存在服务器上，刷新网页或换设备后可以接着聊；会随完整备份导出。
 class AiFindChat {
   AiFindChat({String? sessionId, this.summary = '', List<AiFindTurn>? turns})
     : sessionId = sessionId ?? const Uuid().v4(),
       turns = turns ?? [];
 
-  static const String _configName = 'breeze.ai_find';
+  /// 对话目录：键是 [sessionId]，每次只改自己那一项，几台设备同时用也不会互相覆盖。
+  static const String _listName = 'breeze.ai_chats';
+
+  /// 每段对话单独存，显示目录时不用全部读出来。
+  static String _nameOf(String sessionId) => 'breeze.ai_chat.$sessionId';
 
   final String sessionId;
   final List<AiFindTurn> turns;
@@ -150,11 +183,30 @@ class AiFindChat {
   /// 较早的对话太长时，由服务器压缩成的摘要。
   String summary;
 
-  static Future<AiFindChat> load() async {
-    final text = await loadPluginConfigValueJson(_configName, 'chat', '{}');
+  /// 存着的对话，最近聊过的在前。
+  static Future<List<AiFindChatInfo>> list() async {
+    final text = await loadPluginConfigValueJson(_listName, '', '{}');
+    final chats = asJsonMap((jsonDecode(text) as Map)['value']);
+    return [
+      for (final MapEntry(key: id, :value) in chats.entries)
+        // 删掉的留下空值。
+        if (value is Map)
+          (
+            id: id,
+            title: '${value['title']}',
+            time: DateTime.fromMillisecondsSinceEpoch(
+              intFromDynamic(value['time']),
+            ),
+          ),
+    ]..sort((a, b) => b.time.compareTo(a.time));
+  }
+
+  static Future<AiFindChat> load(String sessionId) async {
+    final name = _nameOf(sessionId);
+    final text = await loadPluginConfigValueJson(name, 'chat', '{}');
     final chat = asJsonMap((jsonDecode(text) as Map)['value']);
     return AiFindChat(
-      sessionId: chat['sessionId'] as String?,
+      sessionId: sessionId,
       summary: '${chat['summary'] ?? ''}',
       turns: [
         for (final turn in asJsonListOfMaps(chat['turns']))
@@ -163,14 +215,28 @@ class AiFindChat {
     );
   }
 
-  Future<void> save() => savePluginConfigValue(_configName, 'chat', {
-    'sessionId': sessionId,
-    'summary': summary,
-    'turns': [
+  /// 还没有得到过回答的对话不保存。
+  Future<void> save() async {
+    final saved = [
       for (final turn in turns)
         if (turn.reply != null) turn.toJson(),
-    ],
-  });
+    ];
+    if (saved.isEmpty) return;
+    await savePluginConfigValue(_nameOf(sessionId), 'chat', {
+      'summary': summary,
+      'turns': saved,
+    });
+    final title = '${saved.first['text']}'.runes.take(60);
+    await savePluginConfigValue(_listName, sessionId, {
+      'title': String.fromCharCodes(title),
+      'time': DateTime.now().millisecondsSinceEpoch,
+    });
+  }
+
+  static Future<void> delete(String sessionId) async {
+    await database.plugins.removeConfigByName(_nameOf(sessionId));
+    await savePluginConfigValue(_listName, sessionId, null);
+  }
 
   /// [current] 之前要原样发给 AI 的问答。
   Iterable<AiFindTurn> _before(AiFindTurn current) => turns

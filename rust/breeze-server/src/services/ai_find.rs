@@ -2,8 +2,8 @@
 //!
 //! 模型接口用 OpenAI Chat Completions 格式，多数服务商都兼容，换服务商只改设置。
 
-use std::collections::HashSet;
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -159,6 +159,11 @@ pub struct FindRequest {
     /// 更早的对话压缩成的摘要；这些对话不再传来。
     #[serde(default)]
     pub summary: String,
+    /// 用户选的模型；为空时用默认的。
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
+    pub thinking: bool,
     pub messages: Vec<FindMessage>,
 }
 
@@ -1166,7 +1171,12 @@ pub(super) async fn chat(
         body["tools"] = tools;
     }
     let started = Instant::now();
-    let response = post_json(&url, &headers, &body, CHAT_TIMEOUT).await;
+    // 自己在附加参数里写了的，以那个为准。
+    let response = if ai.thinking || body.get(EFFORT).is_some() {
+        post_json(&url, &headers, &body, CHAT_TIMEOUT).await
+    } else {
+        post_without_thinking(&url, &headers, body).await
+    };
     ai_usage::record(&state.db, response.as_ref().ok());
     let mut response = response.context("AI 服务出错")?;
     let usage = response.get("usage").cloned().unwrap_or_default();
@@ -1175,6 +1185,43 @@ pub(super) async fn chat(
         Some(Value::Object(message)) => Ok(message),
         _ => bail!("AI 服务返回了无法识别的内容"),
     }
+}
+
+const EFFORT: &str = "reasoning_effort";
+/// 关闭思考的写法各家不同，依次试；关不掉的模型用 `low`，想得最少。
+const LEAST_EFFORTS: [&str; 3] = ["off", "none", "low"];
+
+/// 关掉思考再问；模型不认的写法会被拒绝（HTTP 400），换下一种，都不认时不带这个参数。
+async fn post_without_thinking(
+    url: &str,
+    headers: &[(&str, String)],
+    mut body: Value,
+) -> Result<Value> {
+    /// 每个模型认第几种写法；记下来，不用每次都先被拒绝。
+    static ACCEPTED: LazyLock<Mutex<HashMap<String, usize>>> = LazyLock::new(Mutex::default);
+    let accepted = || ACCEPTED.lock().unwrap_or_else(PoisonError::into_inner);
+    let model = format!("{url} {}", body["model"]);
+    let first = accepted().get(&model).copied().unwrap_or(0);
+    for (index, effort) in LEAST_EFFORTS.iter().enumerate().skip(first) {
+        body[EFFORT] = json!(effort);
+        let response = post_json(url, headers, &body, CHAT_TIMEOUT).await;
+        match &response {
+            Err(error) if error.to_string().starts_with("HTTP 400") => continue,
+            Err(_) => {}
+            Ok(_) => {
+                accepted().insert(model, index);
+            }
+        }
+        return response;
+    }
+    if let Some(body) = body.as_object_mut() {
+        body.remove(EFFORT);
+    }
+    let response = post_json(url, headers, &body, CHAT_TIMEOUT).await;
+    if response.is_ok() {
+        accepted().insert(model, LEAST_EFFORTS.len());
+    }
+    response
 }
 
 /// 收尾第一轮只留 `search_sources` 与 `show_results`，之后只留 `show_results`。
@@ -1267,6 +1314,16 @@ pub(super) async fn post_json(
     body: &Value,
     timeout: Duration,
 ) -> Result<Value> {
+    send_json(url, headers, Some(body), timeout).await
+}
+
+/// 有 `body` 时用 POST，没有时用 GET。
+pub(super) async fn send_json(
+    url: &str,
+    headers: &[(&str, String)],
+    body: Option<&Value>,
+    timeout: Duration,
+) -> Result<Value> {
     let mut config = current_http_client_config();
     // 请求里有密钥，不受「不校验证书」设置影响。
     config.disable_tls_verify = false;
@@ -1281,10 +1338,13 @@ pub(super) async fn post_json(
         },
     )
     .map_err(|error| anyhow!("failed to build http client: {error}"))?;
-    let mut request = client
-        .post(url)
-        .header("content-type", "application/json")
-        .body(serde_json::to_vec(body)?);
+    let mut request = match body {
+        Some(body) => client
+            .post(url)
+            .header("content-type", "application/json")
+            .body(serde_json::to_vec(body)?),
+        None => client.get(url),
+    };
     for (name, value) in headers {
         request = request.header(*name, value.as_str());
     }

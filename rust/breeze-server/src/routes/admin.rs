@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::config::check_option;
 use crate::error::{ApiError, ApiResult};
 use crate::routes::auth::{PasswordRequest, visitor};
-use crate::services::{ai_usage, memory, recent_errors, storage};
+use crate::services::{ai_models, ai_usage, memory, recent_errors, storage};
 use crate::state::AppState;
 
 /// `GET /api/v1/admin`
@@ -41,6 +41,19 @@ pub async fn put_settings(
     }
     state.settings.apply(changes)?;
     Ok(Json(state.settings.describe()))
+}
+
+/// `GET /api/v1/admin/ai-models`：用填好的接口地址和密钥拉取服务商的模型。
+pub async fn ai_models(State(state): State<AppState>) -> ApiResult<Json<Value>> {
+    let base_url = state.settings.option("BREEZE_AI_BASE_URL");
+    if base_url.is_empty() {
+        let message = "BREEZE_AI_BASE_URL is empty";
+        return Err(ApiError::bad_request_with("ai_not_configured", message));
+    }
+    let api_key = state.settings.option("BREEZE_AI_KEY");
+    let models = ai_models::list(&base_url, &api_key).await;
+    let models = models.map_err(|error| ApiError::Upstream(format!("{error:#}")))?;
+    Ok(Json(json!({ "models": models })))
 }
 
 /// `DELETE /api/v1/admin/sessions/{id}`：让一台设备退出登录。

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:auto_route/auto_route.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/router/router.gr.dart';
@@ -34,10 +35,11 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
   final _scroll = ScrollController();
   AiFindChat _chat = AiFindChat();
   bool _isLoading = true;
-
-  /// 上次的对话没有读出来时不保存，免得把它盖掉。
-  bool _canSave = false;
   Uint8List? _image;
+
+  /// 可以切换的模型，第一个是默认的；读不到时不显示，由服务器用默认的。
+  List<String> _models = const [];
+  AiFindOptions _options = const AiFindOptions();
 
   /// 正在进行的查找；取消订阅会断开连接，服务器随之停止。
   AiFindTurn? _current;
@@ -45,30 +47,79 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
 
   List<AiFindTurn> get _turns => _chat.turns;
 
+  /// 选过的模型可能已经被管理员取消。
+  String get _model => _models.contains(_options.model)
+      ? _options.model
+      : _models.firstOrNull ?? '';
+
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    unawaited(_loadOptions());
+    // 接着上次的聊。
+    unawaited(
+      _open(() async {
+        final chats = await AiFindChat.list();
+        return chats.isEmpty
+            ? AiFindChat()
+            : await AiFindChat.load(chats.first.id);
+      }),
+    );
   }
 
-  Future<void> _load() async {
-    try {
-      final chat = await AiFindChat.load();
-      if (!mounted) return;
-      _chat = chat;
-      _canSave = true;
-    } catch (error) {
-      if (!mounted) return;
-      showErrorToast('$error');
-    }
+  Future<void> _loadOptions() => _try(() async {
+    final models = await ServerSession.instance.requireClient.aiModels();
+    final options = await AiFindOptions.load();
+    if (!mounted) return;
+    setState(() {
+      _models = models;
+      _options = options;
+    });
+  });
+
+  void _setOptions(AiFindOptions options) {
+    setState(() => _options = options);
+    unawaited(_try(options.save));
+  }
+
+  /// 换成另一段对话；正在进行的查找随之停止。
+  Future<void> _open(Future<AiFindChat> Function() load) async {
+    _stop();
+    setState(() => _isLoading = true);
+    await _try(() async {
+      final chat = await load();
+      if (mounted) _chat = chat;
+    });
+    if (!mounted) return;
     setState(() => _isLoading = false);
     _scrollToEnd();
   }
 
-  Future<void> _save() async {
-    if (!_canSave) return;
+  void _startNew() => unawaited(_open(() async => AiFindChat()));
+
+  Future<void> _showHistory() async {
+    List<AiFindChatInfo>? chats;
+    await _try(() async => chats = await AiFindChat.list());
+    if (chats == null || !mounted) return;
+    final id = await showCalmDialog<String>(
+      context,
+      title: t.aiFind.history,
+      icon: Icons.history_rounded,
+      bodyBuilder: (_) => _History(
+        chats: chats!,
+        currentId: _chat.sessionId,
+        onDeleted: (id) {
+          if (id == _chat.sessionId) _startNew();
+        },
+      ),
+    );
+    if (id == null || id == _chat.sessionId || !mounted) return;
+    await _open(() => AiFindChat.load(id));
+  }
+
+  Future<void> _try(Future<void> Function() action) async {
     try {
-      await _chat.save();
+      await action();
     } catch (error) {
       showErrorToast('$error');
     }
@@ -131,6 +182,8 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
         'blocked': globalSetting.maskedKeywords,
         'shown': _chat.shown(turn),
         'summary': _chat.summary,
+        'model': _model,
+        'thinking': _options.thinking,
         'messages': _chat.messages(turn),
       });
       // 等待期间可能已经停止或离开。
@@ -142,7 +195,7 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
         (event) {
           setState(() => _chat.apply(turn, event));
           if (turn.isRunning) _scrollToEnd();
-          if (turn.reply != null) unawaited(_save());
+          if (turn.reply != null) unawaited(_try(_chat.save));
         },
         onError: (Object error) => _finish(turn, '$error'),
         onDone: () => _finish(turn, t.aiFind.disconnected),
@@ -210,13 +263,6 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
     }
   }
 
-  void _startOver() {
-    _stop();
-    setState(() => _chat = AiFindChat());
-    _canSave = true;
-    unawaited(_save());
-  }
-
   void _scrollToEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scroll.hasClients) return;
@@ -238,11 +284,16 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
           tooltip: t.aiFind.taste,
           onPressed: _editTaste,
         ),
+        CalmIconButton(
+          icon: Icons.history_rounded,
+          tooltip: t.aiFind.history,
+          onPressed: _isLoading ? null : _showHistory,
+        ),
         if (_turns.isNotEmpty)
           CalmIconButton(
             icon: Icons.add_comment_outlined,
-            tooltip: t.aiFind.startOver,
-            onPressed: _startOver,
+            tooltip: t.aiFind.newChat,
+            onPressed: _isLoading ? null : _startNew,
           ),
       ],
       body: Column(
@@ -279,6 +330,55 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
     );
   }
 
+  Widget _buildOptions() {
+    final model = _model;
+    return Row(
+      children: [
+        Flexible(
+          child: CalmPopupMenuButton<String>(
+            entries: [
+              for (final name in _models)
+                CalmPopupMenuEntry.item(
+                  value: name,
+                  label: name,
+                  icon: name == model
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_off_rounded,
+                ),
+            ],
+            onSelected: (name) => _setOptions(
+              AiFindOptions(model: name, thinking: _options.thinking),
+            ),
+            // 点击由菜单处理，这里只借用按钮的样子。
+            child: IgnorePointer(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: CalmButton(
+                  // 斜杠前面是厂商，菜单里有全名。
+                  label: model.split('/').last,
+                  trailingIcon: Icons.expand_more_rounded,
+                  size: CalmButtonSize.xs,
+                  onPressed: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Tooltip(
+          message: t.aiFind.thinkHint,
+          child: CalmFilterChip(
+            label: t.aiFind.think,
+            selected: _options.thinking,
+            onSelected: (thinking) => _setOptions(
+              AiFindOptions(model: _options.model, thinking: thinking),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildComposer(BuildContext context) {
     final running = _current != null;
     return Padding(
@@ -301,6 +401,11 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
                   ),
                 ],
               ),
+            ),
+          if (_models.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _buildOptions(),
             ),
           Row(
             children: [
@@ -327,6 +432,86 @@ class _AiFindPageState extends ConsumerState<AiFindPage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 对话记录：点一下接着聊，也可以删除。
+class _History extends StatefulWidget {
+  const _History({
+    required this.chats,
+    required this.currentId,
+    required this.onDeleted,
+  });
+
+  final List<AiFindChatInfo> chats;
+  final String currentId;
+  final ValueChanged<String> onDeleted;
+
+  @override
+  State<_History> createState() => _HistoryState();
+}
+
+class _HistoryState extends State<_History> {
+  late final List<AiFindChatInfo> _chats = [...widget.chats];
+
+  Future<void> _delete(AiFindChatInfo chat) async {
+    final confirmed = await showCalmDialog<bool>(
+      context,
+      title: t.aiFind.deleteChat,
+      subtitle: chat.title,
+      icon: Icons.delete_outline_rounded,
+      tone: CalmTone.danger,
+      bodyBuilder: (_) => Text(t.aiFind.deleteChatConfirm),
+      actionsBuilder: (dialogContext) => [
+        CalmButton(
+          label: t.common.cancel,
+          variant: CalmButtonVariant.ghost,
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+        ),
+        CalmButton(
+          label: t.common.delete,
+          variant: CalmButtonVariant.danger,
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+        ),
+      ],
+    );
+    if (confirmed != true) return;
+    try {
+      await AiFindChat.delete(chat.id);
+    } catch (error) {
+      showErrorToast('$error');
+      return;
+    }
+    widget.onDeleted(chat.id);
+    if (mounted) setState(() => _chats.remove(chat));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_chats.isEmpty) return CalmStatusBanner(title: t.aiFind.noHistory);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final chat in _chats)
+          CalmListTile(
+            title: chat.title,
+            subtitle: DateFormat('yyyy/M/d HH:mm').format(chat.time),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (chat.id == widget.currentId)
+                  CalmBadge(label: t.aiFind.currentChat),
+                CalmIconButton(
+                  icon: Icons.delete_outline_rounded,
+                  tooltip: t.aiFind.deleteChat,
+                  onPressed: () => _delete(chat),
+                ),
+              ],
+            ),
+            onTap: () => Navigator.of(context).pop(chat.id),
+          ),
+      ],
     );
   }
 }

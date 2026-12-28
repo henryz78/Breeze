@@ -1,6 +1,7 @@
 //! 服务层：插件运行时、插件资源抓取、下载 worker、导出、存储统计与图片工具。
 
 pub mod ai_find;
+pub mod ai_models;
 pub mod ai_review;
 pub mod ai_taste;
 pub mod ai_usage;

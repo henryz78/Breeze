@@ -17,6 +17,11 @@ use crate::services::ai_find::{self, FindRequest};
 use crate::services::ai_review::{self, ReviewRequest};
 use crate::state::AppState;
 
+/// `GET /api/v1/ai/models`：可以选用的模型，第一个是默认的。
+pub async fn models(State(state): State<AppState>) -> ApiResult<Json<Value>> {
+    Ok(Json(json!({ "models": ai_config(&state)?.models })))
+}
+
 /// `POST /api/v1/ai/find`
 ///
 /// 查找要几十秒，用 SSE 边查边返回：若干条 `step`，对话太长时有一条 `summary`，最后一条 `result` 或 `error`。
@@ -24,7 +29,7 @@ pub async fn find(
     State(state): State<AppState>,
     Json(request): Json<FindRequest>,
 ) -> ApiResult<Response> {
-    let ai = ai_config(&state)?;
+    let ai = ai_config(&state)?.using(&request.model, request.thinking);
     if !request.is_valid() {
         return Err(ApiError::bad_request("invalid messages"));
     }

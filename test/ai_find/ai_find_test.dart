@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/database/database.dart';
+import 'package:zephyr/database/repositories/plugin_repository.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart' show database;
 import 'package:zephyr/network/server/breeze_server_client.dart';
@@ -39,8 +40,15 @@ const _result = {
 };
 
 /// 只有插件配置能读写的数据库。
-class _FakeDatabase implements Database {
-  final Map<String, String> values = {};
+class _FakeDatabase implements Database, PluginRepository {
+  final Map<String, Map<String, dynamic>> configs = {};
+
+  @override
+  PluginRepository get plugins => this;
+
+  @override
+  Future<int> removeConfigByName(String name) async =>
+      configs.remove(name) == null ? 0 : 1;
 
   @override
   Future<String> savePluginConfigValueJson(
@@ -48,7 +56,7 @@ class _FakeDatabase implements Database {
     String key,
     String valueJson,
   ) async {
-    values['$pluginName/$key'] = valueJson;
+    (configs[pluginName] ??= {})[key] = jsonDecode(valueJson);
     return '{"ok":true}';
   }
 
@@ -57,7 +65,14 @@ class _FakeDatabase implements Database {
     String pluginName,
     String key,
     String fallbackJson,
-  ) async => '{"ok":true,"value":${values['$pluginName/$key'] ?? fallbackJson}}';
+  ) async {
+    final config = configs[pluginName] ?? {};
+    // 空的键表示整份配置。
+    final value = key.isEmpty
+        ? config
+        : config[key] ?? jsonDecode(fallbackJson);
+    return jsonEncode({'ok': true, 'value': value});
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -108,11 +123,13 @@ void main() {
     expect(chat.shown(next), hasLength(3));
 
     // 没有结果的不保存。
+    await AiFindChat(turns: [AiFindTurn(text: '没查完')]).save();
+    expect(await AiFindChat.list(), isEmpty);
     await chat.save();
-    expect((await AiFindChat.load()).turns, hasLength(3));
+    expect((await AiFindChat.load(chat.sessionId)).turns, hasLength(3));
     chat.apply(next, _result);
     await chat.save();
-    final loaded = await AiFindChat.load();
+    final loaded = await AiFindChat.load(chat.sessionId);
     expect(loaded.sessionId, chat.sessionId);
     expect(loaded.summary, '前情');
     expect(loaded.turns.last.text, '[${t.aiFind.image}]');
@@ -120,6 +137,16 @@ void main() {
     final more = AiFindTurn(text: '还有吗');
     loaded.turns.add(more);
     expect(loaded.messages(more), hasLength(5));
+
+    // 每段对话各存各的，删掉一段不影响别的。
+    final other = AiFindChat(turns: [AiFindTurn(text: '另一段')..apply(_result)]);
+    await other.save();
+    final titles = [for (final chat in await AiFindChat.list()) chat.title];
+    expect(titles, unorderedEquals(['一', '另一段']));
+    await AiFindChat.delete(chat.sessionId);
+    expect((await AiFindChat.list()).single.id, other.sessionId);
+    expect((await AiFindChat.load(chat.sessionId)).turns, isEmpty);
+    expect((await AiFindChat.load(other.sessionId)).turns, hasLength(1));
   });
 
   testWidgets('边查边显示进度，失败后可以重试，也可以中途停止', (tester) async {
@@ -134,6 +161,12 @@ void main() {
       client: BreezeServerClient(
         baseUrl: baseUrl,
         httpClient: MockClient.streaming((request, body) async {
+          if (request.url.path == '/api/v1/ai/models') {
+            return http.StreamedResponse(
+              Stream.value(utf8.encode('{"models":["a/one","b/two"]}')),
+              200,
+            );
+          }
           expect(request.url.path, '/api/v1/ai/find');
           bodies.add(
             jsonDecode(await body.bytesToString()) as Map<String, dynamic>,
@@ -162,12 +195,25 @@ void main() {
     await settle();
     expect(find.text(t.aiFind.noSources), findsOneWidget);
     expect(find.text(t.aiFind.installSources), findsOneWidget);
+    // 弹窗和菜单的动画要等久一点。
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder, warnIfMissed: false);
+      await settle();
+      await tester.pump(const Duration(milliseconds: 500));
+      await settle();
+    }
+
+    await tap(find.text('one'));
+    await tap(find.text('b/two'));
+    await tap(find.text(t.aiFind.think));
     await tester.enterText(find.byType(TextField), '讲排球的');
     await tester.tap(find.byTooltip(t.aiFind.send));
     await settle();
     push({'type': 'step', 'tool': 'search_database', 'query': '排球'});
     await settle();
     expect(find.text('讲排球的'), findsOneWidget);
+    expect(bodies.last['model'], 'b/two');
+    expect(bodies.last['thinking'], isTrue);
     expect(find.text(t.aiFind.stepDatabase(query: '排球')), findsOneWidget);
 
     push({'type': 'error', 'message': 'HTTP 401'});
@@ -222,16 +268,28 @@ void main() {
     await tester.tap(find.byTooltip(t.aiFind.stop));
     await settle();
 
-    // 重新打开页面后接着聊，重新开始后不留下。
+    // 重新打开页面后接着聊，选过的模型和思考开关也还在。
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
       const ProviderScope(child: MaterialApp(home: AiFindPage())),
     );
     await settle();
     expect(find.text('中文 · 純愛'), findsOneWidget);
-    await tester.tap(find.byTooltip(t.aiFind.startOver));
-    await settle();
+    expect(find.text('two'), findsOneWidget);
+    expect((await AiFindOptions.load()).thinking, isTrue);
+
+    // 新对话不影响旧的，旧的可以从对话记录里打开或删除。
+    await tap(find.byTooltip(t.aiFind.newChat));
     expect(find.text(t.aiFind.noSources), findsOneWidget);
-    expect((await AiFindChat.load()).turns, isEmpty);
+    await tap(find.byTooltip(t.aiFind.history));
+    await tap(find.text('讲排球的'));
+    expect(find.text('中文 · 純愛'), findsOneWidget);
+    await tap(find.byTooltip(t.aiFind.history));
+    expect(find.text(t.aiFind.currentChat), findsOneWidget);
+    await tap(find.byTooltip(t.aiFind.deleteChat));
+    await tap(find.text(t.common.delete));
+    expect(find.text(t.aiFind.noHistory), findsOneWidget);
+    expect(find.text(t.aiFind.noSources), findsOneWidget);
+    expect(await AiFindChat.list(), isEmpty);
   });
 }

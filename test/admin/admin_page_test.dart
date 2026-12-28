@@ -93,6 +93,11 @@ void main() {
             'settings': {
               'BREEZE_AI_KEY': {'filled': true, 'edited': false},
               'BREEZE_CACHE_LIMIT_MB': limit,
+              'BREEZE_AI_MODEL': {
+                'filled': true,
+                'edited': false,
+                'value': 'a/one',
+              },
             },
             'aiUsage': <Object>[],
             'sessions': [
@@ -103,6 +108,16 @@ void main() {
               {'at': 1, 'message': '源 image: HTTP 403', 'count': 2},
             ],
           });
+        case '/api/v1/admin/ai-models':
+          return reply({
+            'models': [
+              {'id': 'a/one', 'name': 'One'},
+              {'id': 'b/two', 'name': 'Two'},
+              {'id': 'c/three', 'name': 'Three'},
+            ],
+          });
+        case '/api/v1/admin/settings' when request.body.contains('AI_MODEL'):
+          return reply(<String, Object>{});
         case '/api/v1/admin/settings':
           final value = (body as Map)['BREEZE_CACHE_LIMIT_MB'];
           if (value == 'lots') {
@@ -182,6 +197,25 @@ void main() {
       '{"BREEZE_CACHE_LIMIT_MB":null}',
     ));
     expect(find.text('256'), findsOneWidget);
+
+    // 拉取后可以搜索、多选和换默认的，也可以直接输入。
+    await tap(find.text(t.admin.aiModel));
+    await tap(find.text(t.admin.fetchModels));
+    expect(find.text('Three'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'TWO');
+    await settle();
+    expect(find.text('Three'), findsNothing);
+    await tap(find.text('Two'));
+    await tester.enterText(find.byType(TextField), 'my-model');
+    await settle();
+    await tap(find.text(t.admin.addModel(name: 'my-model')));
+    await tap(find.text(t.admin.defaultModel));
+    await tap(find.text('b/two').last);
+    await tap(find.text(t.common.save));
+    expect(sent.last, (
+      'PUT /api/v1/admin/settings',
+      '{"BREEZE_AI_MODEL":"b/two,a/one,my-model"}',
+    ));
 
     // 密钥没填新的就不提交。
     final count = sent.length;

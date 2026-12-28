@@ -43,6 +43,13 @@ impl SettingsService {
         Arc::clone(&state.1)
     }
 
+    /// 一个选项现在的原文，没有填时为空。
+    pub fn option(&self, name: &str) -> String {
+        let state = self.state.read().unwrap_or_else(PoisonError::into_inner);
+        let value = state.0.get(name).or_else(|| self.deployed.get(name));
+        value.map_or("", |value| value.trim()).to_string()
+    }
+
     /// 保存改动，`None` 表示恢复部署时的值；调用前要用 `check_option` 检查过。
     pub fn apply(&self, changes: BTreeMap<String, Option<String>>) -> Result<()> {
         let mut state = self.state.write().unwrap_or_else(PoisonError::into_inner);

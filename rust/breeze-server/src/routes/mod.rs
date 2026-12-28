@@ -80,11 +80,13 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/v1/plugins/inspect", post(plugin_proxy::inspect))
         // AI 找漫画
+        .route("/api/v1/ai/models", get(ai::models))
         .route("/api/v1/ai/find", post(ai::find))
         .route("/api/v1/ai/review", post(ai::review))
         // 管理页面
         .route("/api/v1/admin", get(admin::overview))
         .route("/api/v1/admin/settings", put(admin::put_settings))
+        .route("/api/v1/admin/ai-models", get(admin::ai_models))
         .route("/api/v1/admin/sessions/{id}", delete(admin::sign_out))
         .route("/api/v1/admin/reset", post(admin::reset))
         // 服务端存储统计与缓存清理

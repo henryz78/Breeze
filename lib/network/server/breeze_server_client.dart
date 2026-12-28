@@ -1053,6 +1053,12 @@ class BreezeServerClient {
 
   // ---------------- AI 找漫画 ----------------
 
+  /// `GET /api/v1/ai/models`：可以选用的模型，第一个是默认的。
+  Future<List<String>> aiModels() async {
+    final json = await _getJson('$breezeServerApiPrefix/ai/models');
+    return [for (final model in json['models'] as List) '$model'];
+  }
+
   /// `POST /api/v1/ai/find`：边查边返回事件，取消订阅即停止查找。
   Future<Stream<Map<String, dynamic>>> findComics(
     Map<String, dynamic> body,
@@ -1393,6 +1399,18 @@ class BreezeServerClient {
       _decodeJsonObject(
         await _putJson('$breezeServerApiPrefix/admin/settings', changes),
       );
+
+  /// `GET /api/v1/admin/ai-models`：从 AI 服务商拉取可以用的模型。
+  Future<List<({String id, String name})>> fetchAiModels() async {
+    final json = await _getJson(
+      '$breezeServerApiPrefix/admin/ai-models',
+      timeout: pluginTimeout,
+    );
+    return [
+      for (final model in json['models'] as List)
+        (id: '${(model as Map)['id']}', name: '${model['name']}'),
+    ];
+  }
 
   /// `DELETE /api/v1/admin/sessions/{id}`：让一台设备退出登录。
   Future<bool> deleteSession(String id) =>

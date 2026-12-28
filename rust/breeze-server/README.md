@@ -24,7 +24,7 @@ cargo run -p breeze-server -- --host 0.0.0.0 --port 8080 --data-dir ./breeze_dat
 | — | `BREEZE_TRUST_PROXY=1` | 关 | 登录限制按 `X-Forwarded-For` 的最后一个地址计算；仅适合前面有反向代理的部署 |
 | — | `BREEZE_DOWNLOAD_TARGET` | `server` | `device` 时下载由浏览器存到用户的设备，服务端拒绝落盘 |
 | — | `BREEZE_CACHE_LIMIT_MB` | 无 | 图片缓存上限（MB），与网页设置取较小的 |
-| — | `BREEZE_AI_BASE_URL`、`BREEZE_AI_KEY`、`BREEZE_AI_MODEL` | 无 | 三项都设置后启用「AI 找漫画」和「值不值得看」，接口需兼容 OpenAI Chat Completions |
+| — | `BREEZE_AI_BASE_URL`、`BREEZE_AI_KEY`、`BREEZE_AI_MODEL` | 无 | 三项都设置后启用「AI 找漫画」和「值不值得看」，接口需兼容 OpenAI Chat Completions；模型可以填多个，用逗号隔开，第一个是默认的 |
 | — | `BREEZE_TAVILY_KEY` | 无 | 「AI 找漫画」联网搜索用的 Tavily 密钥 |
 | — | `BREEZE_AI_EXTRA_BODY` | 无 | 附加到模型请求里的参数（JSON 对象），不能覆盖 `model`、`messages`、`tools`；不是 JSON 对象时忽略 |
 
@@ -80,6 +80,7 @@ filename*=UTF-8''<百分号编码原名>`，保证中文标题能正确命名。
 |------|------|------|
 | GET | `/api/v1/admin` | 运行状态、设置、AI 用量、登录的设备、最近的错误；密钥只返回是否填写 |
 | PUT | `/api/v1/admin/settings` | `{环境变量名: 值}`，`null` 恢复部署时的值；值不对时 `400`（`reason: invalid_setting`） |
+| GET | `/api/v1/admin/ai-models` | 从 AI 服务商拉取可以用的模型 |
 | DELETE | `/api/v1/admin/sessions/{id}` | 让一台设备退出登录 |
 | POST | `/api/v1/admin/reset` | `{password}`，清空所有数据；保留密码、登录状态与上面的设置 |
 
@@ -95,6 +96,7 @@ Web 端没有本地数据库、文件系统与插件运行时，下面几组接�
 | POST | `/api/v1/plugins/{uuid}/image/sizes` | 批量读取已存在服务端的图片尺寸 |
 | PUT | `/api/v1/runtime/client-info` | 上报客户端版本、语言与时区，供插件读取 |
 | POST | `/api/v1/runtime/decompress` | 解压 brotli 数据（本地安装 `.cjs.br` 插件） |
+| GET | `/api/v1/ai/models` | 可以选用的模型，第一个是默认的 |
 | POST | `/api/v1/ai/find` | AI 找漫画，SSE：`step` 是进度，最后是 `result` 或 `error` |
 | POST | `/api/v1/ai/review` | 总结一部漫画值不值得看 |
 | POST | `/api/v1/runtime/log` | 把网页端日志 `{level, message}` 转发到设置里的日志转发地址 |

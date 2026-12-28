@@ -114,13 +114,29 @@ pub struct AiConfig {
     /// OpenAI 兼容接口的地址，不含 `/chat/completions`，结尾没有斜杠。
     pub base_url: String,
     pub api_key: String,
+    /// 可以选用的模型，至少一个，第一个是默认的。
+    pub models: Vec<String>,
+    /// 这次请求用的模型。
     pub model: String,
-    /// 附加到每个模型请求里的参数；关闭思考等写法各家不同，由部署的人填。
+    /// 这次请求要不要先思考再回答；更慢，但复杂的要求可能答得更好。
+    pub thinking: bool,
+    /// 附加到每个模型请求里的参数，由部署的人填。
     pub extra_body: Map<String, Value>,
     /// 联网搜索（Tavily）的密钥；为空时不联网，只查资料库和漫画源。
     pub tavily_key: Option<String>,
     pub tavily_url: String,
     pub bangumi_url: String,
+}
+
+impl AiConfig {
+    /// 换成用户选的模型；不在可选范围里的（比如管理员刚取消的）用默认的。
+    pub fn using(mut self, model: &str, thinking: bool) -> Self {
+        if self.models.iter().any(|name| name == model) {
+            self.model = model.to_string();
+        }
+        self.thinking = thinking;
+        self
+    }
 }
 
 /// 参数解析结果。
@@ -333,7 +349,14 @@ fn ai_config(options: &Options) -> Option<AiConfig> {
     };
     let base_url = value("BREEZE_AI_BASE_URL");
     let api_key = value("BREEZE_AI_KEY");
-    let model = value("BREEZE_AI_MODEL");
+    let mut models: Vec<String> = Vec::new();
+    for name in value("BREEZE_AI_MODEL").unwrap_or_default().split(',') {
+        let name = name.trim();
+        if !name.is_empty() && !models.iter().any(|model| model == name) {
+            models.push(name.to_string());
+        }
+    }
+    let model = models.first().cloned();
     if base_url.is_none() && api_key.is_none() && model.is_none() {
         return None;
     }
@@ -350,7 +373,9 @@ fn ai_config(options: &Options) -> Option<AiConfig> {
     Some(AiConfig {
         base_url: base_url.trim_end_matches('/').to_string(),
         api_key,
+        models,
         model,
+        thinking: false,
         extra_body: extra_body.and_then(Result::ok).unwrap_or_default(),
         tavily_key: value("BREEZE_TAVILY_KEY"),
         tavily_url: value(TAVILY_URL).unwrap_or_else(|| "https://api.tavily.com".to_string()),
@@ -377,8 +402,9 @@ OPTIONS:
 环境变量 BREEZE_DOWNLOAD_TARGET=device 让下载直接存到用户的设备，不占服务端磁盘；默认 server。
 环境变量 BREEZE_CACHE_LIMIT_MB 限制图片缓存占用的磁盘（MB）。
 环境变量 BREEZE_AI_BASE_URL、BREEZE_AI_KEY、BREEZE_AI_MODEL 都设置后启用「AI 找漫画」；
+BREEZE_AI_MODEL 可以填多个模型，用逗号隔开，第一个是默认的；
 BREEZE_TAVILY_KEY 让它可以联网搜索，可不填；
-BREEZE_AI_EXTRA_BODY 是附加到模型请求里的参数（JSON 对象），例如用来关闭思考，可不填。
+BREEZE_AI_EXTRA_BODY 是附加到模型请求里的参数（JSON 对象），可不填。
 ";
 
 #[cfg(test)]
@@ -477,6 +503,22 @@ mod tests {
         assert_eq!(ai.base_url, "https://ai.test/v1");
         assert_eq!(ai.tavily_key, None);
         assert!(ai.extra_body.is_empty());
+    }
+
+    #[test]
+    fn ai_model_can_be_chosen_from_the_configured_ones() {
+        let read = |models: &str| {
+            let url = ("BREEZE_AI_BASE_URL", "https://ai.test/v1");
+            let key = ("BREEZE_AI_KEY", "k");
+            ai_config(&options(&[url, key, ("BREEZE_AI_MODEL", models)]))
+        };
+        assert!(read(" , ").is_none());
+        let ai = read("a/one, two,,a/one").unwrap();
+        assert_eq!(ai.models, ["a/one", "two"]);
+        assert_eq!((ai.model.as_str(), ai.thinking), ("a/one", false));
+        let chosen = ai.clone().using("two", true);
+        assert_eq!((chosen.model.as_str(), chosen.thinking), ("two", true));
+        assert_eq!(ai.using("three", false).model, "a/one");
     }
 
     #[test]

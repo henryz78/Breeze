@@ -9,6 +9,7 @@ import 'package:zephyr/network/server/breeze_server_client.dart';
 import 'package:zephyr/network/server/server_auth.dart';
 import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/page/admin/admin_overview.dart';
+import 'package:zephyr/page/admin/view/ai_model_picker.dart';
 import 'package:zephyr/page/ai_find/ai_find.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/page/setting/global/server_account_section.dart';
@@ -250,8 +251,15 @@ String _valueText(AdminOption option, AdminOptionState state) {
         ? t.admin.unlimited
         : t.admin.notFilled;
   }
+  if (option == AdminOption.aiModel) return _modelsOf(state).join('、');
   return option.isSecret ? t.admin.filled : state.value;
 }
+
+/// 多个模型用逗号隔开，第一个是默认的。
+List<String> _modelsOf(AdminOptionState state) => [
+  for (final model in state.value.split(','))
+    if (model.trim().isNotEmpty) model.trim(),
+];
 
 bool _savesToDevice(AdminOptionState state) => state.value.trim() == 'device';
 
@@ -414,6 +422,7 @@ class _OptionFormState extends State<_OptionForm> {
     text: widget.state.value,
   );
   late bool _toDevice = _savesToDevice(widget.state);
+  late List<String> _models = _modelsOf(widget.state);
   String _error = '';
   bool _saving = false;
 
@@ -428,6 +437,10 @@ class _OptionFormState extends State<_OptionForm> {
   void _submit() {
     if (_option == AdminOption.downloadTarget) {
       _save(_toDevice ? 'device' : 'server');
+      return;
+    }
+    if (_option == AdminOption.aiModel) {
+      _save(_models.join(','));
       return;
     }
     final value = _controller.text.trim();
@@ -472,12 +485,18 @@ class _OptionFormState extends State<_OptionForm> {
               (value: false, label: t.admin.toServer, icon: null),
             ],
           )
+        else if (_option == AdminOption.aiModel)
+          AiModelPicker(
+            client: widget.client,
+            selected: _models,
+            onChanged: (models) => setState(() => _models = models),
+          )
         else
           CalmTextField(
             controller: _controller,
             hintText: switch (_option) {
               AdminOption.aiBaseUrl => 'https://example.com/v1',
-              AdminOption.aiExtraBody => '{"reasoning_effort":"off"}',
+              AdminOption.aiExtraBody => '{"temperature":0.5}',
               AdminOption.aiKey ||
               AdminOption.tavilyKey => t.admin.secretHint,
               AdminOption.cacheLimit => t.admin.unlimited,
@@ -490,6 +509,7 @@ class _OptionFormState extends State<_OptionForm> {
             onSubmitted: (_) => _submit(),
           ),
         if (_option.isSecret) _Note(t.admin.secretNote),
+        if (_option == AdminOption.aiModel) _Note(t.admin.modelsHint),
         const SizedBox(height: 12),
         if (_error.isNotEmpty) ...[
           CalmStatusBanner(title: _error, tone: CalmTone.danger),

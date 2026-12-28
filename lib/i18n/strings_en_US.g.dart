@@ -1688,7 +1688,13 @@ class _Translations$admin$en_US extends Translations$admin$zh_CN {
 	@override String get aiBaseUrl => 'AI base URL';
 	@override String get aiModel => 'AI model';
 	@override String get aiKey => 'AI key';
-	@override String get aiExtraBody => 'Extra AI parameters (e.g. thinking off)';
+	@override String get aiExtraBody => 'Extra AI parameters (advanced)';
+	@override String get fetchModels => 'Fetch models';
+	@override String get modelSearch => 'Search, or type a model name';
+	@override String get modelsHint => 'Checked models can be switched on the chat page.';
+	@override String get modelsNeedAddress => 'Set the AI base URL first';
+	@override String addModel({required Object name}) => 'Add ${name}';
+	@override String get defaultModel => 'Default model';
 	@override String get tavilyKey => 'Web search key (Tavily)';
 	@override String get downloadTarget => 'Save downloads to';
 	@override String get toDevice => 'Your device';
@@ -1741,7 +1747,14 @@ class _Translations$aiFind$en_US extends Translations$aiFind$zh_CN {
 	@override String get imageTooLarge => 'Pictures must be 10 MB or smaller';
 	@override String get send => 'Send';
 	@override String get stop => 'Stop';
-	@override String get startOver => 'Start over';
+	@override String get newChat => 'New chat';
+	@override String get history => 'Chat history';
+	@override String get noHistory => 'No chats yet';
+	@override String get currentChat => 'Current';
+	@override String get deleteChat => 'Delete chat';
+	@override String get deleteChatConfirm => 'This cannot be undone.';
+	@override String get think => 'Think';
+	@override String get thinkHint => 'Think before answering. Slower and costs more';
 	@override String get thinking => 'Searching…';
 	@override String stepDatabase({required Object query}) => 'Manga database: ${query}';
 	@override String stepWeb({required Object query}) => 'Web search: ${query}';
@@ -3607,7 +3620,13 @@ extension on TranslationsEnUs {
 			'admin.aiBaseUrl' => 'AI base URL',
 			'admin.aiModel' => 'AI model',
 			'admin.aiKey' => 'AI key',
-			'admin.aiExtraBody' => 'Extra AI parameters (e.g. thinking off)',
+			'admin.aiExtraBody' => 'Extra AI parameters (advanced)',
+			'admin.fetchModels' => 'Fetch models',
+			'admin.modelSearch' => 'Search, or type a model name',
+			'admin.modelsHint' => 'Checked models can be switched on the chat page.',
+			'admin.modelsNeedAddress' => 'Set the AI base URL first',
+			'admin.addModel' => ({required Object name}) => 'Add ${name}',
+			'admin.defaultModel' => 'Default model',
 			'admin.tavilyKey' => 'Web search key (Tavily)',
 			'admin.downloadTarget' => 'Save downloads to',
 			'admin.toDevice' => 'Your device',
@@ -3651,7 +3670,14 @@ extension on TranslationsEnUs {
 			'aiFind.imageTooLarge' => 'Pictures must be 10 MB or smaller',
 			'aiFind.send' => 'Send',
 			'aiFind.stop' => 'Stop',
-			'aiFind.startOver' => 'Start over',
+			'aiFind.newChat' => 'New chat',
+			'aiFind.history' => 'Chat history',
+			'aiFind.noHistory' => 'No chats yet',
+			'aiFind.currentChat' => 'Current',
+			'aiFind.deleteChat' => 'Delete chat',
+			'aiFind.deleteChatConfirm' => 'This cannot be undone.',
+			'aiFind.think' => 'Think',
+			'aiFind.thinkHint' => 'Think before answering. Slower and costs more',
 			'aiFind.thinking' => 'Searching…',
 			'aiFind.stepDatabase' => ({required Object query}) => 'Manga database: ${query}',
 			'aiFind.stepWeb' => ({required Object query}) => 'Web search: ${query}',

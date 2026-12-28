@@ -4439,8 +4439,26 @@ class Translations$admin$zh_CN {
 	/// zh-CN: 'AI 密钥'
 	String get aiKey => 'AI 密钥';
 
-	/// zh-CN: 'AI 附加参数（如关闭思考）'
-	String get aiExtraBody => 'AI 附加参数（如关闭思考）';
+	/// zh-CN: 'AI 附加参数（高级）'
+	String get aiExtraBody => 'AI 附加参数（高级）';
+
+	/// zh-CN: '拉取模型'
+	String get fetchModels => '拉取模型';
+
+	/// zh-CN: '搜索，或直接输入模型名'
+	String get modelSearch => '搜索，或直接输入模型名';
+
+	/// zh-CN: '勾选的模型可以在对话页面切换。'
+	String get modelsHint => '勾选的模型可以在对话页面切换。';
+
+	/// zh-CN: '先填好 AI 接口地址'
+	String get modelsNeedAddress => '先填好 AI 接口地址';
+
+	/// zh-CN: '添加 $name'
+	String addModel({required Object name}) => '添加 ${name}';
+
+	/// zh-CN: '默认模型'
+	String get defaultModel => '默认模型';
 
 	/// zh-CN: '联网搜索密钥（Tavily）'
 	String get tavilyKey => '联网搜索密钥（Tavily）';
@@ -4580,8 +4598,29 @@ class Translations$aiFind$zh_CN {
 	/// zh-CN: '停止'
 	String get stop => '停止';
 
-	/// zh-CN: '重新开始'
-	String get startOver => '重新开始';
+	/// zh-CN: '新对话'
+	String get newChat => '新对话';
+
+	/// zh-CN: '对话记录'
+	String get history => '对话记录';
+
+	/// zh-CN: '还没有对话'
+	String get noHistory => '还没有对话';
+
+	/// zh-CN: '当前'
+	String get currentChat => '当前';
+
+	/// zh-CN: '删除对话'
+	String get deleteChat => '删除对话';
+
+	/// zh-CN: '删除后无法恢复。'
+	String get deleteChatConfirm => '删除后无法恢复。';
+
+	/// zh-CN: '思考'
+	String get think => '思考';
+
+	/// zh-CN: '先想一想再回答，更慢，费用也更高'
+	String get thinkHint => '先想一想再回答，更慢，费用也更高';
 
 	/// zh-CN: '正在找…'
 	String get thinking => '正在找…';
@@ -7118,7 +7157,13 @@ extension on Translations {
 			'admin.aiBaseUrl' => 'AI 接口地址',
 			'admin.aiModel' => 'AI 模型',
 			'admin.aiKey' => 'AI 密钥',
-			'admin.aiExtraBody' => 'AI 附加参数（如关闭思考）',
+			'admin.aiExtraBody' => 'AI 附加参数（高级）',
+			'admin.fetchModels' => '拉取模型',
+			'admin.modelSearch' => '搜索，或直接输入模型名',
+			'admin.modelsHint' => '勾选的模型可以在对话页面切换。',
+			'admin.modelsNeedAddress' => '先填好 AI 接口地址',
+			'admin.addModel' => ({required Object name}) => '添加 ${name}',
+			'admin.defaultModel' => '默认模型',
 			'admin.tavilyKey' => '联网搜索密钥（Tavily）',
 			'admin.downloadTarget' => '下载存到哪里',
 			'admin.toDevice' => '自己的设备',
@@ -7162,7 +7207,14 @@ extension on Translations {
 			'aiFind.imageTooLarge' => '图片不能超过 10 MB',
 			'aiFind.send' => '发送',
 			'aiFind.stop' => '停止',
-			'aiFind.startOver' => '重新开始',
+			'aiFind.newChat' => '新对话',
+			'aiFind.history' => '对话记录',
+			'aiFind.noHistory' => '还没有对话',
+			'aiFind.currentChat' => '当前',
+			'aiFind.deleteChat' => '删除对话',
+			'aiFind.deleteChatConfirm' => '删除后无法恢复。',
+			'aiFind.think' => '思考',
+			'aiFind.thinkHint' => '先想一想再回答，更慢，费用也更高',
 			'aiFind.thinking' => '正在找…',
 			'aiFind.stepDatabase' => ({required Object query}) => '查资料库：${query}',
 			'aiFind.stepWeb' => ({required Object query}) => '联网搜索：${query}',
