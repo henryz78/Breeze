@@ -898,7 +898,7 @@ class _PickCard extends ConsumerWidget {
                                   ),
                                 Text(
                                   pick.reason,
-                                  maxLines: 4,
+                                  maxLines: 6,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: m.bodyCompact,

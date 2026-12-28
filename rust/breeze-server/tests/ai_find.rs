@@ -334,6 +334,33 @@ async fn finds_by_the_real_tags_and_skips_shown_comics() {
 }
 
 #[tokio::test]
+async fn reads_the_next_page_only_when_too_few_match() {
+    for (first_page, expected) in [(1, 2), (3, 3)] {
+        let search = json!({ "names": ["流萤"], "tags": ["中文"] });
+        let results = json!({ "reply": "好", "picks": [] });
+        let (state, requests) = state_with_replies(vec![
+            json!({ "tool_calls": [call("a", "search_by_tags", search)] }),
+            json!({ "tool_calls": [call("b", "show_results", results)] }),
+        ])
+        .await;
+        let ids = format!("(args.page === 1 ? [1, 2, 4].slice(0, {first_page}) : [5])");
+        let script = TAG_SOURCE_SCRIPT
+            .replace("searchComic: async ()", "searchComic: async (args)")
+            .replace("Object.keys(comics)", &ids)
+            .replace("};\nmodule", "  5: ['第二页的', ['中文']],\n};\nmodule");
+        common::install_script(&state, "tag-source", &script).await;
+
+        find(&state, ask("流萤的本子")).await;
+        let requests = requests.lock().unwrap();
+        let messages = requests[1].2["messages"].as_array().unwrap();
+        let output = messages.last().unwrap()["content"].as_str().unwrap();
+        let output: Value = serde_json::from_str(output).unwrap();
+        let matches = output["matches"].as_array().unwrap();
+        assert_eq!(matches.len(), expected, "{output}");
+    }
+}
+
+#[tokio::test]
 async fn uses_the_chosen_model_and_turns_off_thinking() {
     let results = json!({ "reply": "你好", "picks": [] });
     let finish = json!({ "tool_calls": [call("a", "show_results", results)] });

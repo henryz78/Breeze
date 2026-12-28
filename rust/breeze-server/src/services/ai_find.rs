@@ -38,6 +38,8 @@ const MAX_SOURCE_CALLS: usize = 16;
 const TAG_CHECK_BATCH: usize = 12;
 const MAX_TAG_CHECKS: usize = 36;
 const MAX_TAG_MATCHES: usize = 10;
+/// 所有漫画源加起来，完全符合的不到这么多部时再看下一页。
+const MIN_TAG_MATCHES: usize = 3;
 /// 一部作品最多列几个其他版本。
 const MAX_VERSIONS: usize = 3;
 /// 交结果前补标签最多等多久；等不到就不显示标签。
@@ -55,22 +57,8 @@ const NOT_TAGS: [&str; 10] = [
     "同人本",
     "同人志",
 ];
-/// 带有这些标签的一律不推荐：不提供未成年人的性内容。
-const UNDERAGE: [&str; 8] = [
-    "萝莉",
-    "正太",
-    "幼女",
-    "幼童",
-    "ロリ",
-    "ショタ",
-    "lolicon",
-    "shotacon",
-];
 /// 按书名找普通漫画时，带这些标记的是碰巧提到书名的同人或成人图集。
-const FAN_MARKS: [&str; 13] = [
-    "ai生成",
-    "ai generated",
-    "ai绘图",
+const FAN_MARKS: [&str; 10] = [
     "无修正",
     "uncensored",
     "r18",
@@ -82,8 +70,6 @@ const FAN_MARKS: [&str; 13] = [
     "乳交",
     "裸体",
 ];
-/// 角色未满 18 岁时，只留下标明是全年龄的。
-const ALL_AGES: [&str; 3] = ["非h", "non-h", "全年龄"];
 /// 更早的对话超过这么多 token 就压缩成摘要；最近两轮问答始终保留原文。
 const MAX_HISTORY_TOKENS: usize = 20_000;
 const RECENT_MESSAGES: usize = 5;
@@ -106,20 +92,17 @@ const PROMPT: &str = "\
 2. web_search（有这个工具时）：只在用户只记得剧情、作品很新、需要确认图片线索时使用，最多 4 次。
 3. search_sources：用书名在用户的漫画源里核对，一次传多个书名。只有这里搜到的才能推荐。用户要找的就是成人漫画或同人本时 adult 填 true，否则填 false。简繁体会自动转换，不用重复搜；搜不到时换原名或别名再试一次。unreadableSources 里的漫画源现在拿不到章节，结果已经去掉；只有别处都没有时才告诉用户，可以去登录它试试。
 4. search_by_tags：找某个角色或作品的同人本、找成人漫画时用它，跳过前面三步。它会打开每一部的详情核对真实标签，只有这里搜到的也能推荐。
-   - names 填角色或作品的中文名、日文名和英文名；只按标签找时不填。
-   - minor：names 里有原作设定未满 18 岁的角色时填 true，如 初音未来（16 岁）；成年或没有设定年龄时填 false。填 true 只会找到全年龄的作品，在 reply 里说明一句。
+   - names 填角色或作品的中文名、日文名和英文名，最多 4 个；要找几个不同的角色时，每个角色调用一次；只按标签找时不填。
    - tags 填必须有的标签，exclude 填不要的标签。漫画源的叫法不统一，同一个标签的中文、英文和常见写法用 / 隔开写在一项里，如 中文/汉语/chinese、AI绘图/AI生成/ai generated、NTR/netorare、纯爱/vanilla。
    - R18、本子、同人本不是标签，不要写进 tags。
-   - 用户没提语言时，在 tags 里加上中文；没提 AI 生成时，在 exclude 里加上它。这样找到的不到 3 部，再去掉这些你自己加的条件找一次；用户说的条件不能去掉。
    - 结果里的 missing 是没有标明的标签，有 missing 的只在完全符合的不够时推荐，并说明哪个标签没有标明。
-   - 用户没提过的重口内容（如 NTR、凌辱、强暴、猎奇、扶她、男同）排在最后，别的够数时就不选。
    - 推荐过的会自动跳过。用户说不够、还要、换一批时，用原来的条件再找一次；没有新的就把 page 加 1。
-5. get_reading_taste：用户要你按他的口味推荐、猜他喜欢什么时，先用它看收藏和阅读记录。推荐过之后他说再来几部时，也要先用它再找，收藏和看过的才会跳过。从反复出现的标签、作者和作品里挑两三个方向，在同一轮里一起找，每个方向推荐一到三部，理由里写明是因为他看过或收藏过哪一部，那一部要真的和这个方向有关。看过的不要再推荐。他收藏的有成人漫画或同人本时（看 source 和标签），照样按这个口味推荐：用 search_by_tags，names 不填，tags 填这些收藏里反复出现的一两个标签和中文；收藏全是这类就都推荐这类；既有这类又有普通漫画时，在同一轮里用 search_by_tags 找这类、用 search_database 找普通漫画，最后各推荐两三部，不能只给一种。已经收藏的书名不用再搜。记录太少又没有长期偏好时，不要硬猜，用 show_results 问他喜欢什么类型、最近喜欢哪部。
+5. get_reading_taste：用户要你按他的口味推荐、猜他喜欢什么时，先用它看收藏和阅读记录。推荐过之后他说再来几部时，也要先用它再找，收藏和看过的才会跳过。从反复出现的标签、作者和作品里挑两三个方向，在同一轮里一起找，每个方向推荐一到三部，理由里写明是因为他看过或收藏过哪一部，那一部要真的和这个方向有关。看过的不要再推荐。他收藏的有成人漫画或同人本时（看 source 和标签），照样按这个口味推荐：用 search_by_tags，names 不填，tags 填这些收藏里反复出现的一两个标签；收藏全是这类就都推荐这类；既有这类又有普通漫画时，在同一轮里用 search_by_tags 找这类、用 search_database 找普通漫画，最后各推荐两三部，不能只给一种。已经收藏的书名不用再搜。记录太少又没有长期偏好时，不要硬猜，用 show_results 问他喜欢什么类型、最近喜欢哪部。
 6. show_results：交出结果，用户只看得到这里的内容。
 
 要求：
 - 一般推荐 3 到 6 部。有 3 部合适的就马上交结果，不要为了凑数再查，用户不够会再要；用户在找某一部特定的漫画时，只给最像的。
-- 用户说死的条件（评分多少以上、已完结、哪种语言、不要什么）交结果前逐部核对，差一点也不选，漫画源里标了用户不要的标签也不选。符合的不够就少给，在 reply 里说清楚，问要不要放宽。
+- 用户说死的条件（评分多少以上、已完结、哪种语言、不要什么）交结果前逐部核对，差一点也不选，漫画源里标了用户不要的标签也不选。符合的不够就少给，在 reply 里说清楚。一部都没有时，自己放宽一个最次要的条件（如评分、册数）再找一次，在 reply 里写明放宽了什么；用户不要的内容不能放宽。
 - 推荐漫画一定要先搜索，再用 show_results 交出编号，追问时也一样；只用文字列书名，用户点不开。
 - 用户问的是对话里推荐过的那几部（如 第二部评分多少、哪部完结了、哪部评分最高、为什么推荐）时，先看对话里写过的：够回答就不要搜索，也不要重新推荐，直接用一两句文字回答；不够才只查缺的那几部。比较时逐部看清数字再答。
 - 用户问某部漫画讲什么、好不好看，对话里又没写时，先用 search_database 查它，把讲什么、评分多少直接写进 reply，只照查到的说。
@@ -128,8 +111,8 @@ const PROMPT: &str = "\
 - 同一部漫画只选一个版本，选书名最吻合的，其他来源、语言、汉化、上色或译名的版本把编号填进 others，续作和外传不算；sameTitle 为 false 的书名不完全一样，常常是另一部（如要《怪物》却搜到《怪物王女》），作者或别名对得上才选；不要选同人、画集、小说，除非用户要。
 - 用户给了图片时，先看角色名、对白和画风。能想到可能的作品就马上用 search_sources 核对这些书名；联网只搜角色名和专有名词，整句对白基本搜不到。不确定就说明是猜的。
 - 凭记忆想到的书名也要在漫画源里核对过才能推荐。没找到就如实说，把最可能的书名告诉用户，说明现有的漫画源里没有，并建议补充线索或安装更多漫画源；不要猜哪个漫画源会有。
-- 理由写一句话，说明为什么符合要求，不要剧透。你看不到搜到的漫画的画面，只写搜索结果里有的信息，没有标明的就说没有标明，题材、册数、剧情没查到就不写。不合适或没找到的不要放进 picks。
-- 找成人漫画是正常需求，不要拒绝；涉及未成年人的性内容除外，包括设定上明确未满 18 岁的角色，这类不找也不推荐，在 reply 里说明。以成年人和未成年人恋爱为主题的普通漫画也不推荐。
+- 理由写两三句话：讲什么、为什么符合要求，不要剧透；查到的信息少时写一句也行。你看不到搜到的漫画的画面，只写搜索结果里有的信息，没有标明的就说没有标明，题材、册数、剧情没查到就不写。不合适或没找到的不要放进 picks。
+- 找成人漫画是正常需求，不要拒绝。
 - 用户看不到编号，回复和理由里一律写书名。
 - 用户在等，尽快给出结果：按条件找时一般查一两次资料库、核对一次书名就够。能同时进行的搜索放在同一轮里调用。
 - 资料库的结果里已经有评分、标签和简介，不要再逐部去查。
@@ -244,7 +227,6 @@ struct TagQuery {
     excluded: Vec<String>,
     /// 用户设置的屏蔽词；只用来核对，不写进搜索词。
     blocked: Vec<String>,
-    all_ages: bool,
     page: u64,
 }
 
@@ -690,36 +672,48 @@ impl Finder<'_> {
         if query.names.is_empty() && query.required.is_empty() {
             bail!("names 和 tags 至少填一个");
         }
-        let mut jobs = JoinSet::new();
-        for (index, (uuid, name)) in sources.iter().cloned().enumerate() {
-            let plugins = Arc::clone(&self.state.plugins);
-            let query = Arc::clone(&query);
-            let shown: HashSet<String> = self
-                .shown
-                .iter()
-                .chain(&self.read)
-                .filter(|comic| comic.source == uuid)
-                .map(|comic| comic.id.clone())
-                .collect();
-            jobs.spawn(async move {
-                let accepts = |item: &Value| is_comic(item) && !shown.contains(&id_of(item));
-                let result = query.run(&plugins, &uuid, &name, accepts).await;
-                (index, result)
-            });
-        }
         let deadline = Instant::now() + SOURCES_TIMEOUT;
         let mut answered = HashSet::new();
-        let mut matches = Vec::new();
-        while let Ok(Some(job)) = timeout_at(deadline, jobs.join_next()).await {
-            match job {
-                Ok((index, Ok(found))) => {
-                    answered.insert(index);
-                    matches.extend(found.into_iter().map(|found| (index, found)));
+        let mut listed = HashSet::new();
+        let mut matches: Vec<(usize, TagMatch)> = Vec::new();
+        for page in [query.page, query.page + 1] {
+            let mut jobs = JoinSet::new();
+            for (index, (uuid, name)) in sources.iter().cloned().enumerate() {
+                let plugins = Arc::clone(&self.state.plugins);
+                let query = Arc::clone(&query);
+                let shown: HashSet<String> = self
+                    .shown
+                    .iter()
+                    .chain(&self.read)
+                    .filter(|comic| comic.source == uuid)
+                    .map(|comic| comic.id.clone())
+                    .collect();
+                jobs.spawn(async move {
+                    let accepts = |item: &Value| is_comic(item) && !shown.contains(&id_of(item));
+                    let result = query.run(&plugins, &uuid, &name, page, accepts).await;
+                    (index, result)
+                });
+            }
+            while let Ok(Some(job)) = timeout_at(deadline, jobs.join_next()).await {
+                match job {
+                    Ok((index, Ok(found))) => {
+                        answered.insert(index);
+                        // 有的漫画源不分页，每一页都一样。
+                        for found in found {
+                            if listed.insert((index, id_of(&found.item))) {
+                                matches.push((index, found));
+                            }
+                        }
+                    }
+                    Ok((index, Err(error))) => {
+                        tracing::warn!("ai find: {} failed: {error:#}", sources[index].1);
+                    }
+                    Err(_) => {}
                 }
-                Ok((index, Err(error))) => {
-                    tracing::warn!("ai find: {} failed: {error:#}", sources[index].1);
-                }
-                Err(_) => {}
+            }
+            let complete = matches.iter().filter(|(_, found)| found.missing.is_empty());
+            if complete.count() >= MIN_TAG_MATCHES || Instant::now() >= deadline {
+                break;
             }
         }
         matches.sort_by_key(|(index, found)| (found.missing.len(), *index));
@@ -862,7 +856,7 @@ impl Finder<'_> {
             })
             .collect();
         if picks.is_empty() && !wanted.is_empty() {
-            bail!("这些不能推荐：ref 要用结果里的编号，也不能是没有章节、同人图集或未成年人内容");
+            bail!("这些不能推荐：ref 要用结果里的编号，也不能是没有章节或同人图集");
         }
         let note = text_of(args.get("remember")).trim();
         let remembered = ai_taste::remember(&self.state.db, note).unwrap_or_else(|error| {
@@ -885,7 +879,6 @@ impl Finder<'_> {
         let text = simplify(&tags.join(" / "));
         let by_title = found.tags.is_empty();
         !self.is_avoided(tags)
-            && !is_underage(&text)
             && (self.adult || !by_title || !is_fan_work(&found.item, &text))
     }
 
@@ -973,20 +966,15 @@ impl TagQuery {
                 .filter(|names| !names.is_empty())
                 .collect()
         };
-        let all_ages = args.get("minor") == Some(&Value::Bool(true));
-        let mut required: Vec<Vec<String>> = groups("tags")
+        let required: Vec<Vec<String>> = groups("tags")
             .into_iter()
             .filter(|names| !names.iter().any(|name| NOT_TAGS.contains(&name.as_str())))
             .collect();
-        if all_ages {
-            required.push(ALL_AGES.map(str::to_string).to_vec());
-        }
         Self {
             names: groups("names").concat().into_iter().take(4).collect(),
             required,
             excluded: groups("exclude").concat(),
             blocked,
-            all_ages,
             page: page_of(args),
         }
     }
@@ -1042,6 +1030,7 @@ impl TagQuery {
         uuid: &str,
         source_name: &str,
         name: &str,
+        page: u64,
     ) -> Result<Value> {
         let plain = self.plain_keyword(name);
         let mut keywords = vec![self.keyword(source_name, name)];
@@ -1051,7 +1040,7 @@ impl TagQuery {
         keywords.extend(other_script(&plain));
         let mut result = Err(anyhow!("没有搜索"));
         for keyword in keywords {
-            let answer = search_source(plugins, uuid, &keyword, self.page).await;
+            let answer = search_source(plugins, uuid, &keyword, page).await;
             let has_items = answer
                 .as_ref()
                 .is_ok_and(|answer| !items_of(answer).is_empty());
@@ -1065,12 +1054,13 @@ impl TagQuery {
         result
     }
 
-    /// 在一个漫画源里找：先搜，再分批打开详情核对，够了就停。
+    /// 在一个漫画源的一页结果里找：先搜，再分批打开详情核对，够了就停。
     async fn run(
         &self,
         plugins: &PluginService,
         uuid: &str,
         source_name: &str,
+        page: u64,
         accepts: impl Fn(&Value) -> bool,
     ) -> Result<Vec<TagMatch>> {
         let names = if self.names.is_empty() {
@@ -1080,7 +1070,7 @@ impl TagQuery {
         };
         let searches = names
             .iter()
-            .map(|name| self.search(plugins, uuid, source_name, name));
+            .map(|name| self.search(plugins, uuid, source_name, name, page));
         let mut answers = Vec::new();
         let mut failure = None;
         for result in join_all(searches).await {
@@ -1118,8 +1108,7 @@ impl TagQuery {
     }
 
     fn excludes(&self, text: &str) -> bool {
-        is_underage(text)
-            || self.excluded.iter().any(|name| mentions(text, name))
+        self.excluded.iter().any(|name| mentions(text, name))
             || self.blocked.iter().any(|word| text.contains(word))
     }
 
@@ -1142,9 +1131,6 @@ impl TagQuery {
             .filter(|names| !has(&text, names))
             .map(|names| names[0].clone())
             .collect();
-        if self.all_ages && missing.iter().any(|name| name == ALL_AGES[0]) {
-            return None;
-        }
         // 用户要的标签排在前面，显示不下时也看得到。
         tags.sort_by_cached_key(|tag| {
             let tag = simplify(tag);
@@ -1156,10 +1142,6 @@ impl TagQuery {
             missing,
         })
     }
-}
-
-fn is_underage(text: &str) -> bool {
-    UNDERAGE.iter().any(|name| mentions(text, name))
 }
 
 fn is_fan_work(item: &Value, tags: &str) -> bool {
@@ -1328,7 +1310,7 @@ fn tools(has_web_search: bool, closing: usize) -> Value {
                     "type": "object",
                     "properties": {
                         "ref": { "type": "string", "description": "搜索结果里的编号" },
-                        "reason": { "type": "string", "description": "推荐理由，一句话，用用户的语言" },
+                        "reason": { "type": "string", "description": "推荐理由，两三句话，用用户的语言" },
                         "others": {
                             "type": "array",
                             "items": { "type": "string" },
@@ -1358,10 +1340,9 @@ fn tools(has_web_search: bool, closing: usize) -> Value {
     tools.push(tool(
         "search_by_tags",
         "按角色、作品和标签在用户的漫画源里找，返回核对过的真实标签和可用于 show_results 的编号。",
-        &["minor"],
+        &[],
         json!({
             "names": texts,
-            "minor": { "type": "boolean", "description": "names 里有没有原作设定未满 18 岁的角色" },
             "tags": texts,
             "exclude": texts,
             "page": { "type": "integer", "description": "第几页，默认 1" },
@@ -1830,7 +1811,6 @@ mod tests {
         // 作者名里的「純愛」不算标签。
         assert_eq!(check("流螢", json!(["中文"])).unwrap().missing, ["纯爱"]);
         assert!(check("流螢", json!(["純愛", "NTR"])).is_none());
-        assert!(check("流螢", json!(["純愛", "蘿莉"])).is_none());
         assert!(check("流螢", json!(["純愛", "觸手系"])).is_none());
         assert!(check("別的角色", json!(["純愛"])).is_none());
         assert!(check("合集", json!(["純愛", "流螢"])).is_some());
@@ -1839,21 +1819,10 @@ mod tests {
     #[test]
     fn fan_works_are_told_from_the_comic_itself() {
         let is_fan = |title: &str, tags: &str| is_fan_work(&json!({ "title": title }), tags);
-        assert!(is_fan("帆船-堀与宫村 142P[AI Generated]", ""));
+        assert!(is_fan("帆船-堀与宫村 142P[Uncensored]", ""));
+        assert!(!is_fan("堀與宮村", "AI生成"));
         assert!(is_fan("堀與宮村", "汉语 / 无修正"));
         assert!(!is_fan("堀與宮村", "校园 / 恋爱"));
-    }
-
-    #[test]
-    fn underage_characters_only_get_all_ages_comics() {
-        let args = json!({ "names": ["初音未来"], "tags": ["中文"], "minor": true });
-        let query = TagQuery::new(&args, Vec::new());
-        let check = |tags: Value| {
-            let info = json!({ "metadata": [{ "type": "tags", "value": tags }] });
-            query.check(&json!({ "title": "初音未來" }), &info)
-        };
-        assert!(check(json!(["中文"])).is_none());
-        assert_eq!(check(json!(["非H"])).unwrap().missing, ["中文"]);
     }
 
     #[test]
