@@ -567,7 +567,9 @@ Future<void> _startWebClient() async {
       return;
     }
 
-    DownloadServiceManager.instance.saveToDevice = status.downloadToDevice;
+    DownloadServiceManager.instance
+      ..saveToDevice = status.downloadToDevice
+      ..isOffline = status.isOffline;
     aiFindAvailable = status.aiEnabled;
     await _initWebServices();
 

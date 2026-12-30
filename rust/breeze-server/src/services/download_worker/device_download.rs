@@ -133,7 +133,7 @@ impl DownloadService {
             let sequence = inner.sequence.fetch_add(1, Ordering::Relaxed);
             let group = format!("device#{sequence}");
             let result = tokio::select! {
-                result = inner.send_entries(&download, &group, &sender) => result,
+                result = inner.send_entries(&download, &group, as_frames, &sender) => result,
                 () = sender.closed() => Err(anyhow!("the client disconnected")),
             };
             let Err(error) = result else {
@@ -166,6 +166,7 @@ impl Inner {
         self: &Arc<Self>,
         download: &DeviceDownload,
         group: &str,
+        as_frames: bool,
         entries: &EntrySender,
     ) -> Result<()> {
         let concurrency = self.download_concurrency(&download.source).await;
@@ -197,6 +198,11 @@ impl Inner {
             let count = content.pages.len();
             if count == 0 {
                 bail!("chapter {} has no images", chapter.title);
+            }
+            // 浏览器据此显示百分比；ZIP 里不需要。
+            if as_frames {
+                let info = json!({ "count": count }).to_string();
+                send_file(entries, "pages.json".to_string(), info.into_bytes()).await?;
             }
             let chapter_id = if content.ep_id.is_empty() {
                 &chapter.request_id

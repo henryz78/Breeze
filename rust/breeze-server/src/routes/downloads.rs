@@ -335,7 +335,7 @@ pub struct DeviceQuery {
     pub format: Option<String>,
 }
 
-/// 边取图边传，不写服务端磁盘；`frames` 供网页存进离线书架。
+/// 边取图边传，不写服务端磁盘；`frames` 供网页存进浏览器。
 pub async fn stream_device(
     State(state): State<AppState>,
     Path(id): Path<String>,

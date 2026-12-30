@@ -13,6 +13,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/bookshelf/bookshelf.dart';
 import 'package:zephyr/page/search/widget/search_input_dialog.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
+import 'package:zephyr/service/download/download_service_manager.dart';
 import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/async/debouncer.dart';
 import 'package:zephyr/widgets/toast.dart';
@@ -49,7 +50,9 @@ class BookshelfPage extends ConsumerWidget {
         ),
       ],
       child: _BookshelfPageContent(
-        initialIndex: bookshelfSetting.homePageIndex,
+        initialIndex: DownloadServiceManager.instance.isOffline
+            ? ShelfPageMode.values.indexOf(ShelfPageMode.download)
+            : bookshelfSetting.homePageIndex,
       ),
     );
   }

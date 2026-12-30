@@ -3,11 +3,12 @@ import 'dart:typed_data';
 void downloadFromUrl(String url) =>
     throw UnsupportedError('downloadFromUrl is only available in the browser');
 
-bool saveToOfflineShelf(Map<String, Object?> request) => false;
+bool get hasBrowserLibrary => false;
 
-bool get hasOfflineShelf => false;
+void listenBrowserLibrary(void Function(String event) onEvent) {}
 
-void openOfflineShelf() {}
+Future<bool> exportFromBrowserLibrary(String source, String comicId) async =>
+    false;
 
 void downloadBytes(Uint8List bytes, String fileName) =>
     throw UnsupportedError('downloadBytes is only available in the browser');

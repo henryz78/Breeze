@@ -143,6 +143,7 @@ Future<void> exportComicInBrowser(String comicId, String from) async {
   )) {
     throw StateError('没有下载记录: $from:$comicId');
   }
+  if (await exportFromBrowserLibrary(from, comicId)) return;
   final client = ServerSession.instance.requireClient;
   await client.checkExport(source: from, comicId: comicId);
   downloadFromUrl(client.buildExportUrl(source: from, comicId: comicId));

@@ -1911,7 +1911,7 @@ class _FolderShelfPageContentState
       return;
     }
     showInfoToast(
-      DownloadServiceManager.instance.saveToDevice
+      DownloadServiceManager.instance.savesZip
           ? t.download.taskStarted
           : t.download.batchQueued(count: queued),
     );

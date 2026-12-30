@@ -84,7 +84,7 @@ async fn streams_a_zip_without_touching_the_disk() {
 }
 
 #[tokio::test]
-async fn streams_frames_for_the_offline_shelf() {
+async fn streams_frames_for_the_browser_library() {
     let state = device_state();
     let (base, server) = common::spawn_image_server().await;
     let uuid = "it-device-frames-uuid";
@@ -117,8 +117,10 @@ async fn streams_frames_for_the_offline_shelf() {
         names.push(String::from_utf8(name).unwrap());
     }
     let expected = [
+        "pages.json",
         "1.Chapter One/1.png",
         "1.Chapter One/2.png",
+        "pages.json",
         "2.Chapter Two/1.png",
         "2.Chapter Two/2.png",
         "comic_info.json",

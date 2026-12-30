@@ -1,7 +1,9 @@
-// 离线书架与阅读器：只用浏览器里存的内容，不访问服务器。
+// 备用的书架与阅读器：断网时原版界面打不开才用。只用浏览器里存的内容，不访问服务器。
 // 地址 # 后面是正在看的章节的 Cache 名，为空时是书架。
 
-import { COVER, listChapters, megabytes, pagePath, say } from '/offline_download.js';
+import { listChapters, megabytes, pagePath, say } from '/offline_download.js';
+
+const { COVER, removeComic } = globalThis.breezeStore;
 
 const find = (id) => document.getElementById(id);
 const comicKey = ({ source, comicId }) => JSON.stringify([source, comicId]);
@@ -82,7 +84,7 @@ async function comicTile(chapters) {
   remove.textContent = say(`删除（${size}）`, `Delete (${size})`);
   remove.onclick = async () => {
     if (!confirm(say(`从这台设备删除《${title}》？`, `Delete "${title}" from this device?`))) return;
-    await Promise.all(chapters.map(({ cache }) => caches.delete(cache)));
+    await removeComic(chapters[0].source, chapters[0].comicId);
     localStorage.removeItem(progressKey(chapters[0]));
     await showShelf();
   };

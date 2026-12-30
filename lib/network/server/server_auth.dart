@@ -29,6 +29,7 @@ class ServerAuthStatus {
     this.authenticated = true,
     this.downloadToDevice = false,
     this.aiEnabled = false,
+    this.isOffline = false,
   });
 
   /// 服务端是否启用了密码登录。
@@ -49,6 +50,9 @@ class ServerAuthStatus {
   /// 服务器配置了 AI，可以使用「AI 找漫画」。
   final bool aiEnabled;
 
+  /// 服务器连不上，由 `web/offline_sw.js` 用上次的状态代答；只有 Web 会出现。
+  final bool isOffline;
+
   /// 进入应用前是否需要先登录（或首次设置密码）。
   bool get needsLogin => required && !authenticated;
 
@@ -60,6 +64,7 @@ class ServerAuthStatus {
         authenticated: json['authenticated'] == true,
         downloadToDevice: json['downloadToDevice'] == true,
         aiEnabled: json['aiEnabled'] == true,
+        isOffline: json['offline'] == true,
       );
 }
 

@@ -1,14 +1,20 @@
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/object_box/model.dart';
+import 'package:zephyr/page/comic_info/models/comic_info_action.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/page/stats/reading_stats.dart';
-import 'package:zephyr/provider/plugin_registry_provider.dart';
+import 'package:zephyr/type/enum.dart';
+import 'package:zephyr/util/text/chinese_convert.dart';
+import 'package:zephyr/widgets/comic_cover_transition.dart';
+import 'package:zephyr/widgets/comic_entry/models/models.dart';
+import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
 import 'package:zephyr/widgets/error_view.dart';
 
-/// 阅读统计：总数、最近 30 天，以及标签、作者、来源排行。
+/// 我的阅读：按月看看过哪些漫画，以及常看的类型和作者。
 @RoutePage()
 class StatsPage extends StatefulWidget {
   const StatsPage({super.key});
@@ -26,6 +32,8 @@ class _StatsPageState extends State<StatsPage> {
   Widget build(BuildContext context) {
     return SettingPageShell(
       title: t.stats.title,
+      // 再宽的话，日历里的封面会大到一屏放不下一个月。
+      maxContentWidth: 560,
       child: FutureBuilder<ReadingStats>(
         future: _stats,
         builder: (context, snapshot) {
@@ -38,224 +46,523 @@ class _StatsPageState extends State<StatsPage> {
               onRetry: _reload,
             );
           }
-          return StatsView(stats: snapshot.requireData);
+          return StatsView(stats: snapshot.requireData, now: DateTime.now());
         },
       ),
     );
   }
 }
 
-class StatsView extends StatelessWidget {
-  const StatsView({super.key, required this.stats});
+class StatsView extends StatefulWidget {
+  const StatsView({super.key, required this.stats, required this.now});
 
   final ReadingStats stats;
+  final DateTime now;
+
+  @override
+  State<StatsView> createState() => _StatsViewState();
+}
+
+class _StatsViewState extends State<StatsView> {
+  late final _today = DateUtils.dateOnly(widget.now);
+  late final _thisMonth = DateTime(_today.year, _today.month);
+  late DateTime _month = _thisMonth;
+
+  void _turn(int months) =>
+      setState(() => _month = DateUtils.addMonthsToMonthDate(_month, months));
 
   @override
   Widget build(BuildContext context) {
-    if (stats.isEmpty) {
+    final stats = widget.stats;
+    if (stats.comics == 0) {
       return Center(
         child: Padding(
           padding: kSettingPagePadding,
           child: CalmEmptyState(
-            icon: Icons.bar_chart_rounded,
+            icon: Icons.auto_stories_outlined,
             title: t.stats.empty,
             subtitle: t.stats.emptyHint,
           ),
         ),
       );
     }
+    final c = context.calm;
+    final m = context.calmMetrics;
+    final dates = MaterialLocalizations.of(context);
+    final month = stats.month(_month);
+    final firstRead = stats.firstRead;
     return ListView(
-      padding: kSettingPagePadding,
+      padding: kSettingPagePadding.copyWith(bottom: 40),
       children: [
-        _Totals(stats: stats),
-        settingSectionTitle(context, t.stats.recent),
-        _RecentDays(days: stats.days),
-        _Ranking(title: t.stats.topTags, ranks: stats.tags),
-        _Ranking(title: t.stats.topAuthors, ranks: stats.authors),
-        Consumer(
-          builder: (context, ref, _) {
-            final plugins = ref.watch(pluginRegistryProvider);
-            return _Ranking(
-              title: t.stats.topSources,
-              ranks: [
-                for (final rank in stats.sources)
-                  (name: plugins.pluginName(rank.name), count: rank.count),
-              ],
-            );
-          },
+        Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: Text(
+                _month.year == _today.year
+                    ? DateFormat.MMM(
+                        Localizations.localeOf(context).toString(),
+                      ).format(_month)
+                    : dates.formatMonthYear(_month),
+                style: TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w600,
+                  color: c.text,
+                  height: 1.2,
+                ),
+              ),
+            ),
+            _MonthButton(
+              icon: Icons.chevron_left_rounded,
+              tooltip: t.stats.previousMonth,
+              onPressed: stats.days.keys.any((day) => day.isBefore(_month))
+                  ? () => _turn(-1)
+                  : null,
+            ),
+            _MonthButton(
+              icon: Icons.chevron_right_rounded,
+              tooltip: t.stats.nextMonth,
+              onPressed: _month.isBefore(_thisMonth) ? () => _turn(1) : null,
+            ),
+          ],
         ),
+        const SizedBox(height: 10),
+        Text(
+          _summary(month),
+          style: TextStyle(fontSize: 17, color: c.text2, height: 1.65),
+        ),
+        const SizedBox(height: 18),
+        _Calendar(month: _month, today: _today, days: stats.days),
+        if (month.comics.isNotEmpty) ...[
+          _Heading(t.stats.topComics),
+          _TopComics(comics: month.comics.take(3).toList()),
+        ],
+        if (stats.tags.isNotEmpty) ...[
+          _Heading(t.stats.topTags),
+          _Names(stats.tags),
+        ],
+        if (stats.authors.isNotEmpty) ...[
+          _Heading(t.stats.topAuthors),
+          _Names(stats.authors),
+        ],
+        if (firstRead != null) ...[
+          const SizedBox(height: 36),
+          const CalmDivider(),
+          const SizedBox(height: 20),
+          Text(
+            t.stats.total(
+              date: dates.formatShortDate(firstRead),
+              comics: dates.formatDecimal(stats.comics),
+              chapters: dates.formatDecimal(stats.chapters),
+            ),
+            style: TextStyle(fontSize: m.body, color: c.text3, height: 1.7),
+          ),
+        ],
       ],
     );
   }
+
+  String _summary(MonthReading month) {
+    if (month.days == 0) return t.stats.noReading;
+    final comics = month.comics.length;
+    final chapters = month.chapters;
+    final minutes = month.milliseconds ~/ Duration.millisecondsPerMinute;
+    final total = _month == _thisMonth
+        ? _today.day
+        : DateUtils.getDaysInMonth(_month.year, _month.month);
+    return [
+      // 以前的月份没有记时长。
+      minutes == 0
+          ? t.stats.summary(comics: comics, chapters: chapters)
+          : t.stats.summaryWithTime(
+              comics: comics,
+              chapters: chapters,
+              time: minutes < 60
+                  ? t.stats.minutes(m: minutes)
+                  : t.stats.hours(h: (minutes / 60).round()),
+            ),
+      t.stats.daysRead(total: total, days: month.days),
+    ].join('\n');
+  }
 }
 
-String _durationText(int milliseconds) {
-  final minutes = milliseconds ~/ Duration.millisecondsPerMinute;
-  if (milliseconds > 0 && minutes == 0) return t.stats.lessThanMinute;
-  if (minutes < 60) return t.stats.minutes(m: minutes);
-  return t.stats.hoursMinutes(h: minutes ~/ 60, m: minutes % 60);
+class _MonthButton extends StatelessWidget {
+  const _MonthButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+    opacity: onPressed == null ? 0.35 : 1,
+    child: CalmIconButton(
+      icon: icon,
+      size: 40,
+      iconSize: 22,
+      tooltip: tooltip,
+      onPressed: onPressed,
+    ),
+  );
 }
 
-class _Totals extends StatelessWidget {
-  const _Totals({required this.stats});
+class _Heading extends StatelessWidget {
+  const _Heading(this.title);
 
-  final ReadingStats stats;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 34, bottom: 14),
+    child: Text(
+      title,
+      style: TextStyle(
+        fontSize: 18,
+        fontWeight: FontWeight.w600,
+        color: context.calm.text,
+        height: 1.3,
+      ),
+    ),
+  );
+}
+
+/// 一个月的日历，看过漫画的日子放当天看得最多的封面。
+class _Calendar extends StatelessWidget {
+  const _Calendar({
+    required this.month,
+    required this.today,
+    required this.days,
+  });
+
+  static const double _gap = 6;
+
+  final DateTime month;
+  final DateTime today;
+  final Map<DateTime, List<ComicReading>> days;
 
   @override
   Widget build(BuildContext context) {
-    final tiles = [
-      (t.stats.today, _durationText(stats.todayMilliseconds)),
-      (t.stats.total, _durationText(stats.totalMilliseconds)),
-      (t.stats.comics, '${stats.comics}'),
-      (t.stats.chapters, '${stats.chapters}'),
-      (t.stats.favorites, '${stats.favorites}'),
-      (t.stats.follows, '${stats.follows}'),
-    ];
-    const gap = 10.0;
+    // 从星期日开始排列。
+    final weekdays = MaterialLocalizations.of(context).narrowWeekdays;
+    final labelStyle = TextStyle(
+      fontSize: 12,
+      color: context.calm.text3,
+      height: 1.4,
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 520 ? 3 : 2;
-        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+        // 向下取整，避免小数误差让最后一格换行。
+        final width = ((constraints.maxWidth - _gap * 6) / 7).floorToDouble();
+        final size = Size(width, (width * 4 / 3).roundToDouble());
         return Wrap(
-          spacing: gap,
-          runSpacing: gap,
+          spacing: _gap,
+          runSpacing: _gap,
           children: [
-            for (final (label, value) in tiles)
+            for (var i = 1; i <= 7; i++)
               SizedBox(
-                // 向下取整，避免小数误差让最后一格换行。
-                width: width.floorToDouble(),
-                child: _TotalTile(label: label, value: value),
+                width: width,
+                child: Text(
+                  weekdays[i % 7],
+                  textAlign: TextAlign.center,
+                  style: labelStyle,
+                ),
               ),
+            for (var i = 1; i < month.weekday; i++) SizedBox(width: width),
+            for (
+              var day = 1;
+              day <= DateUtils.getDaysInMonth(month.year, month.month);
+              day++
+            )
+              _dayCell(DateTime(month.year, month.month, day), size),
           ],
         );
       },
     );
   }
+
+  Widget _dayCell(DateTime day, Size size) => _Day(
+    key: ValueKey(day),
+    day: day,
+    size: size,
+    isToday: day == today,
+    isFuture: day.isAfter(today),
+    comics: days[day] ?? const [],
+  );
 }
 
-class _TotalTile extends StatelessWidget {
-  const _TotalTile({required this.label, required this.value});
+class _Day extends StatelessWidget {
+  const _Day({
+    super.key,
+    required this.day,
+    required this.size,
+    required this.isToday,
+    required this.isFuture,
+    required this.comics,
+  });
 
-  final String label;
-  final String value;
+  static const double _radius = 8;
+
+  /// 一天看了几部时，后面那张封面露出的宽度。
+  static const double _peek = 4;
+
+  final DateTime day;
+  final Size size;
+  final bool isToday;
+  final bool isFuture;
+  final List<ComicReading> comics;
 
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
-    final m = context.calmMetrics;
-    return CalmCard(
-      child: MergeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: TextStyle(fontSize: m.caption, color: c.text3),
+    final inset = comics.length > 1 ? _peek : 0.0;
+    final coverSize = Size(size.width - inset, size.height - inset);
+    Widget cell = SizedBox.fromSize(
+      size: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          if (comics.isEmpty)
+            Positioned.fill(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: isFuture ? null : c.text.withValues(alpha: 0.035),
+                  borderRadius: BorderRadius.circular(_radius),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '${day.day}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: c.text3.withValues(alpha: isFuture ? 0.45 : 1),
+                  ),
+                ),
+              ),
             ),
-            const SizedBox(height: 6),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                value,
-                style: TextStyle(
-                  fontSize: m.titleLarge,
-                  fontWeight: FontWeight.w600,
-                  color: c.text,
+          if (comics.length > 1)
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: Opacity(
+                opacity: 0.55,
+                child: _Cover(comics[1].comic, coverSize, radius: _radius),
+              ),
+            ),
+          if (comics.isNotEmpty) ...[
+            Positioned(
+              left: 0,
+              top: 0,
+              child: _Cover(comics.first.comic, coverSize, radius: _radius),
+            ),
+            Positioned(
+              left: 0,
+              right: inset,
+              bottom: inset,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(5, 9, 0, 3),
+                decoration: const BoxDecoration(
+                  borderRadius: BorderRadius.vertical(
+                    bottom: Radius.circular(_radius),
+                  ),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0x00000000), Color(0x9E000000)],
+                  ),
+                ),
+                child: Text(
+                  '${day.day}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                    height: 1.1,
+                  ),
                 ),
               ),
             ),
           ],
-        ),
+          if (isToday)
+            Positioned(
+              left: -3,
+              top: -3,
+              right: -3,
+              bottom: -3,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border.all(color: c.accent, width: 2),
+                    borderRadius: BorderRadius.circular(_radius + 3),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (comics.isEmpty) return cell;
+    final date = MaterialLocalizations.of(context).formatFullDate(day);
+    return Semantics(
+      button: true,
+      label: [date, for (final e in comics) e.comic.title].join('\n'),
+      excludeSemantics: true,
+      onTap: () => _open(context, date),
+      child: _Tappable(onTap: () => _open(context, date), child: cell),
+    );
+  }
+
+  Future<void> _open(BuildContext context, String date) async {
+    final comic = await showCalmSheet<UnifiedComicHistory>(
+      context,
+      title: date,
+      builder: (sheetContext) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final reading in comics)
+            CalmListTile(
+              title: convertChineseForDisplay(reading.comic.title),
+              subtitle: _dayText(reading),
+              leading: _Cover(reading.comic, const Size(51, 68), radius: 8),
+              onTap: () => Navigator.of(sheetContext).pop(reading.comic),
+            ),
+        ],
+      ),
+    );
+    if (comic != null && context.mounted) _openComic(context, comic);
+  }
+
+  static String _dayText(ComicReading reading) {
+    final chapters = reading.chapters.length;
+    if (reading.lastChapter.isEmpty) return t.stats.dayChapters(n: chapters);
+    return t.stats.dayChaptersUpTo(
+      n: chapters,
+      chapter: convertChineseForDisplay(reading.lastChapter),
+    );
+  }
+}
+
+void _openComic(
+  BuildContext context,
+  UnifiedComicHistory comic, {
+  ComicCoverFlight? coverFlight,
+}) => context.pushRoute(
+  ComicInfoRoute(
+    coverFlight: coverFlight,
+    comicId: comic.comicId,
+    from: comic.source,
+    type: ComicEntryType.normal,
+  ),
+);
+
+/// 整块可点。封面加载失败时自带「重试」点击，这里不让它抢走。
+class _Tappable extends StatelessWidget {
+  const _Tappable({required this.onTap, required this.child});
+
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    cursor: SystemMouseCursors.click,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: IgnorePointer(child: child),
+    ),
+  );
+}
+
+class _Cover extends StatelessWidget {
+  const _Cover(this.comic, this.size, {required this.radius});
+
+  final UnifiedComicHistory comic;
+  final Size size;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final info = unifiedComicFromUnifiedHistory(comic).toSimplifyEntryInfo();
+    return SizedBox.fromSize(
+      size: size,
+      child: CoverWidget(
+        fileServer: info.fileServer,
+        path: info.path,
+        id: info.id,
+        pictureType: info.pictureType,
+        from: info.from,
+        cornerRadius: radius,
+        width: size.width,
+        height: size.height,
       ),
     );
   }
 }
 
-class _RecentDays extends StatefulWidget {
-  const _RecentDays({required this.days});
+/// 三部并排；不足三部时靠左，封面大小不变。
+class _TopComics extends StatelessWidget {
+  const _TopComics({required this.comics});
 
-  final List<StatsDay> days;
+  static const double _gap = 12;
 
-  @override
-  State<_RecentDays> createState() => _RecentDaysState();
-}
-
-class _RecentDaysState extends State<_RecentDays> {
-  bool _showChapters = false;
-
-  int _valueOf(StatsDay day) => _showChapters ? day.chapters : day.milliseconds;
-
-  String _textOf(int value) =>
-      _showChapters ? t.stats.chapterCount(n: value) : _durationText(value);
+  final List<ComicReading> comics;
 
   @override
-  Widget build(BuildContext context) {
-    final c = context.calm;
-    final caption = TextStyle(
-      fontSize: context.calmMetrics.caption,
-      color: c.text3,
-    );
-    final date = DateFormat('M/d');
-    final days = widget.days;
-    final peak = days.map(_valueOf).reduce((a, b) => a > b ? a : b);
-    return CalmCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = ((constraints.maxWidth - _gap * 2) / 3).floorToDouble();
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: _gap,
         children: [
-          Row(
-            children: [
-              CalmSegmentedControl<bool>(
-                value: _showChapters,
-                onChanged: (value) => setState(() => _showChapters = value),
-                options: [
-                  (value: false, label: t.stats.byTime, icon: null),
-                  (value: true, label: t.stats.byChapters, icon: null),
-                ],
+          for (final reading in comics)
+            SizedBox(
+              width: width,
+              // 封面飞入详情页的动画要从这张卡片里找封面。
+              child: Builder(
+                builder: (context) => _card(context, reading, width),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  t.stats.peak(value: _textOf(peak)),
-                  textAlign: TextAlign.end,
-                  style: caption,
-                ),
-              ),
-            ],
+            ),
+        ],
+      );
+    },
+  );
+
+  Widget _card(BuildContext context, ComicReading reading, double width) {
+    final c = context.calm;
+    final m = context.calmMetrics;
+    final title = convertChineseForDisplay(reading.comic.title);
+    return _Tappable(
+      onTap: () => _openComic(
+        context,
+        reading.comic,
+        coverFlight: CoverWidget.flightFrom(context, title: title),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _Cover(
+            reading.comic,
+            Size(width, (width * 4 / 3).roundToDouble()),
+            radius: 10,
           ),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 120,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final day in days)
-                  Expanded(
-                    child: Tooltip(
-                      message:
-                          '${date.format(day.day)}  ${_textOf(_valueOf(day))}',
-                      triggerMode: TooltipTriggerMode.tap,
-                      preferBelow: false,
-                      child: _Bar(
-                        fraction: peak == 0 ? 0 : _valueOf(day) / peak,
-                      ),
-                    ),
-                  ),
-              ],
+          const SizedBox(height: 8),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: m.body,
+              fontWeight: FontWeight.w500,
+              color: c.text,
+              height: 1.4,
             ),
           ),
-          const CalmDivider(),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (final day in [days.first, days[days.length ~/ 2], days.last])
-                Text(date.format(day.day), style: caption),
-            ],
-          ),
-          const SizedBox(height: 10),
           Text(
-            _showChapters ? t.stats.chaptersNote : t.stats.timeNote,
-            style: caption,
+            t.stats.chapterCount(n: reading.chapters.length),
+            style: TextStyle(fontSize: m.label, color: c.text3, height: 1.4),
           ),
         ],
       ),
@@ -263,65 +570,33 @@ class _RecentDaysState extends State<_RecentDays> {
   }
 }
 
-/// 一天的柱子；透明部分也能触发提示。
-class _Bar extends StatelessWidget {
-  const _Bar({required this.fraction});
+/// 点一下就在它所在的来源里搜索。
+class _Names extends StatelessWidget {
+  const _Names(this.names);
 
-  final double fraction;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: Colors.transparent,
-      alignment: Alignment.bottomCenter,
-      padding: const EdgeInsets.symmetric(horizontal: 1),
-      child: LayoutBuilder(
-        builder: (context, constraints) => Container(
-          // 有数据的日子至少 3 像素，免得看上去像没有。
-          height: fraction == 0
-              ? 0
-              : (constraints.maxHeight * fraction).clamp(
-                  3.0,
-                  constraints.maxHeight,
-                ),
-          decoration: BoxDecoration(
-            color: context.calm.accent,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Ranking extends StatelessWidget {
-  const _Ranking({required this.title, required this.ranks});
-
-  final String title;
-  final List<StatsRank> ranks;
+  final List<StatsName> names;
 
   @override
-  Widget build(BuildContext context) {
-    if (ranks.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        settingSectionTitle(context, title),
-        CalmCard(
-          child: Column(
-            children: [
-              for (final (index, rank) in ranks.indexed) ...[
-                if (index > 0) const SizedBox(height: 14),
-                CalmProgressBar(
-                  value: rank.count / ranks.first.count,
-                  label: rank.name,
-                  trailingText: t.stats.comicCount(n: rank.count),
-                ),
-              ],
-            ],
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (final (:name, :source, :onTap) in names)
+        CalmFilterChip(
+          label: convertChineseForDisplay(name),
+          selected: false,
+          onSelected: (_) => handleComicInfoAction(
+            context,
+            // 没有给出动作，或动作是打开外部网页时，按名称搜索。
+            const {'openSearch', 'openComicList'}.contains(onTap['type'])
+                ? onTap
+                : {
+                    'type': 'openSearch',
+                    'payload': {'keyword': name},
+                  },
+            fallbackPluginId: source,
           ),
         ),
-      ],
-    );
-  }
+    ],
+  );
 }

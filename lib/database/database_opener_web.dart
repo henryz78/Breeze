@@ -8,6 +8,7 @@ import 'package:zephyr/network/server/breeze_server_client.dart';
 import 'package:zephyr/network/server/breeze_server_ws.dart';
 import 'package:zephyr/network/server/server_endpoint.dart';
 import 'package:zephyr/network/server/server_session.dart';
+import 'package:zephyr/util/platform/browser_download.dart';
 
 /// 建立服务端会话并返回数据库门面。
 ///
@@ -19,10 +20,12 @@ Future<Database> openDatabase({
   AppClientMode? mode,
 }) async {
   final baseUrl = sameOriginServerUrl();
+  final ws = BreezeServerWsClient(baseUrl: baseUrl)..start();
+  listenBrowserLibrary(ws.addLocalEvent);
   ServerSession.instance.attach(
     baseUrl: baseUrl,
     client: BreezeServerClient(baseUrl: baseUrl),
-    ws: BreezeServerWsClient(baseUrl: baseUrl)..start(),
+    ws: ws,
   );
   return SqliteDatabase.fromHandle(0);
 }

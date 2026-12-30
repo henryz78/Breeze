@@ -105,7 +105,13 @@ class DownloadServiceManager {
   /// 服务端部署时指定：Web 的下载由浏览器存到用户的设备，不写服务端的下载队列。
   bool saveToDevice = false;
 
-  /// 下载后是否会出现在下载书架里，需要先选目标文件夹。
+  /// 网页是断网时打开的，只有下载到浏览器里的漫画能看。
+  bool isOffline = false;
+
+  /// 浏览器存不了漫画（如用 http 访问），下载只能得到 ZIP，不会进下载队列和书架。
+  bool get savesZip => saveToDevice && !hasBrowserLibrary;
+
+  /// 需要先选目标文件夹；存进浏览器的先放在书架根目录。
   bool get usesTargetFolder =>
       mode == DownloadTargetMode.local && !saveToDevice;
 
@@ -164,27 +170,19 @@ class DownloadServiceManager {
     await backend.enqueueAll(tasks);
   }
 
-  /// 每本漫画存进浏览器的离线书架；浏览器不支持时下载成一个 ZIP。
+  /// 存进浏览器，出现在下载书架里；浏览器不支持时每本下载成一个 ZIP。
   Future<void> _saveToDevice(List<DownloadTaskJson> tasks) async {
+    if (hasBrowserLibrary) return _local.enqueueAll(tasks);
     final client = ServerSession.instance.requireClient;
     final comics = groupBy(
       tasks,
       (task) => buildDownloadTaskKey(task.from, task.comicId),
     );
     for (final tasks in comics.values) {
-      final source = tasks.first.from;
-      final comicId = tasks.first.comicId;
-      final chapters = [for (final task in tasks) task.chapterKey];
-      final isSaved = saveToOfflineShelf({
-        'source': source,
-        'comicId': comicId,
-        'chapters': chapters,
-      });
-      if (isSaved) continue;
       final url = await client.prepareDeviceDownload(
-        source: source,
-        comicId: comicId,
-        chapters: chapters,
+        source: tasks.first.from,
+        comicId: tasks.first.comicId,
+        chapters: [for (final task in tasks) task.chapterKey],
       );
       downloadFromUrl(url);
     }

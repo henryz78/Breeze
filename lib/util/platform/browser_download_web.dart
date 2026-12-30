@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
@@ -7,23 +6,27 @@ import 'package:web/web.dart' as web;
 
 /// `web/offline_download.js`；浏览器不支持时（如用 http 访问）没有。
 @JS('breezeOffline')
-external _OfflineShelf? get _offlineShelf;
+external _BrowserLibrary? get _library;
 
-extension type _OfflineShelf(JSObject _) implements JSObject {
-  external void download(String request);
+extension type _BrowserLibrary(JSObject _) implements JSObject {
+  external bool get isReady;
+  external void listen(JSFunction onEvent);
+  external JSPromise<JSBoolean> exportComic(String source, String comicId);
 }
 
-bool get hasOfflineShelf => _offlineShelf != null;
+/// 漫画可以下载到浏览器里：记录与任务照常读写数据库，由 `web/offline_sw.js` 存在本机。
+bool get hasBrowserLibrary => _library?.isReady ?? false;
 
-/// 把漫画存进离线书架，进度由网页顶部的提示条显示；不支持时返回 false。
-bool saveToOfflineShelf(Map<String, Object?> request) {
-  final shelf = _offlineShelf;
-  shelf?.download(jsonEncode(request));
-  return shelf != null;
+/// 本机的记录变化与下载进度，与服务端 WebSocket 的事件同格式。
+void listenBrowserLibrary(void Function(String event) onEvent) =>
+    _library?.listen(onEvent.toJS);
+
+/// 把存在浏览器里的漫画导出成 ZIP；没有下载在本机时返回 false。
+Future<bool> exportFromBrowserLibrary(String source, String comicId) async {
+  final library = _library;
+  if (library == null) return false;
+  return (await library.exportComic(source, comicId).toDart).toDart;
 }
-
-/// 离线书架是单独的网页，断网时也能打开。
-void openOfflineShelf() => web.window.location.href = '/offline.html';
 
 /// 交给浏览器下载，内容不进内存；文件名由响应头决定。
 void downloadFromUrl(String url) => _click(url, '');

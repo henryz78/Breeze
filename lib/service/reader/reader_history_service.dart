@@ -208,7 +208,9 @@ class ReaderHistoryService {
     _readingTime.tick(
       now: DateTime.now(),
       visible: snapshot.visible,
-      position: (snapshot.epInfo.epId, snapshot.pageIndex),
+      comic: '$_source:$_comicId',
+      chapter: snapshot.epInfo.epId.trim(),
+      page: snapshot.pageIndex,
     );
   }
 

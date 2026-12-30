@@ -217,7 +217,7 @@ Future<bool> runComicChapterDownloadFlow(
     await startDownloadTasks(tasks);
     if (context.mounted) {
       showInfoToast(
-        DownloadServiceManager.instance.saveToDevice
+        DownloadServiceManager.instance.savesZip
             ? t.download.taskStarted
             : t.download.taskQueued(count: tasks.length),
       );

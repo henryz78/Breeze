@@ -213,7 +213,7 @@ where
     stream_with(entries, write_archive)
 }
 
-/// 离线书架用的格式：每个文件依次是名字长度、名字、内容长度、内容，长度为大端 u32。
+/// 网页存进浏览器用的格式：每个文件依次是名字长度、名字、内容长度、内容，长度为大端 u32。
 ///
 /// ZIP 要收完才能读；这种格式浏览器可以边收边存，大本漫画不会占满手机内存。
 pub fn stream_frames<I>(entries: I) -> ReceiverStream<Result<Bytes, io::Error>>

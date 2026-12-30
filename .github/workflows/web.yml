@@ -101,7 +101,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: 离线书架测试
+      - name: 下载到浏览器的测试
         run: node --test script/web/offline_download.test.mjs
 
       - uses: docker/setup-buildx-action@v4

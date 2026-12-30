@@ -9,10 +9,8 @@ import 'package:zephyr/provider/comic_follow_provider.dart';
 import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/provider/search_subscription_provider.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
-import 'package:zephyr/service/download/download_service_manager.dart';
 import 'package:zephyr/service/update/check_update.dart';
 import 'package:zephyr/service/update/json/github_release_json.dart';
-import 'package:zephyr/util/platform/browser_download.dart';
 
 class SettingsWidget extends StatelessWidget {
   const SettingsWidget({super.key});
@@ -41,13 +39,6 @@ class SettingsWidget extends StatelessWidget {
                 title: t.more.downloadTasks,
                 onTap: () => context.pushRoute(DownloadTaskRoute()),
               ),
-              if (hasOfflineShelf &&
-                  DownloadServiceManager.instance.saveToDevice)
-                settingActionTile(
-                  icon: Icons.offline_pin_outlined,
-                  title: t.more.offlineShelf,
-                  onTap: openOfflineShelf,
-                ),
               settingActionTile(
                 icon: Icons.sync_outlined,
                 title: t.more.sync,
@@ -96,7 +87,7 @@ class SettingsWidget extends StatelessWidget {
                   onTap: () => context.pushRoute(const SearchBookmarkRoute()),
                 ),
               settingActionTile(
-                icon: Icons.bar_chart_rounded,
+                icon: Icons.auto_stories_outlined,
                 title: t.stats.title,
                 onTap: () => context.pushRoute(const StatsRoute()),
               ),

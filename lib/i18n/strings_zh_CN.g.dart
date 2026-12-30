@@ -4022,9 +4022,6 @@ class Translations$more$zh_CN {
 	/// zh-CN: '下载任务'
 	String get downloadTasks => '下载任务';
 
-	/// zh-CN: '离线书架'
-	String get offlineShelf => '离线书架';
-
 	/// zh-CN: '同步'
 	String get sync => '同步';
 
@@ -4313,8 +4310,8 @@ class Translations$stats$zh_CN {
 
 	// Translations
 
-	/// zh-CN: '统计'
-	String get title => '统计';
+	/// zh-CN: '我的阅读'
+	String get title => '我的阅读';
 
 	/// zh-CN: '还没有阅读记录'
 	String get empty => '还没有阅读记录';
@@ -4322,62 +4319,50 @@ class Translations$stats$zh_CN {
 	/// zh-CN: '看几章漫画后再来看看吧'
 	String get emptyHint => '看几章漫画后再来看看吧';
 
-	/// zh-CN: '今日阅读'
-	String get today => '今日阅读';
+	/// zh-CN: '上个月'
+	String get previousMonth => '上个月';
 
-	/// zh-CN: '累计阅读'
-	String get total => '累计阅读';
+	/// zh-CN: '下个月'
+	String get nextMonth => '下个月';
 
-	/// zh-CN: '看过的漫画'
-	String get comics => '看过的漫画';
+	/// zh-CN: '看了 $comics 部漫画，一共 $chapters 章。'
+	String summary({required Object comics, required Object chapters}) => '看了 ${comics} 部漫画，一共 ${chapters} 章。';
 
-	/// zh-CN: '看过的章节'
-	String get chapters => '看过的章节';
+	/// zh-CN: '看了 $comics 部漫画，一共 $chapters 章，大约 $time。'
+	String summaryWithTime({required Object comics, required Object chapters, required Object time}) => '看了 ${comics} 部漫画，一共 ${chapters} 章，大约 ${time}。';
 
-	/// zh-CN: '收藏'
-	String get favorites => '收藏';
+	/// zh-CN: '$total 天里有 $days 天在看。'
+	String daysRead({required Object total, required Object days}) => '${total} 天里有 ${days} 天在看。';
 
-	/// zh-CN: '追更'
-	String get follows => '追更';
+	/// zh-CN: '这个月没有看漫画。'
+	String get noReading => '这个月没有看漫画。';
 
-	/// zh-CN: '最近 30 天'
-	String get recent => '最近 30 天';
+	/// zh-CN: '看了 $n 章'
+	String dayChapters({required Object n}) => '看了 ${n} 章';
 
-	/// zh-CN: '时长'
-	String get byTime => '时长';
+	/// zh-CN: '看了 $n 章，看到 $chapter'
+	String dayChaptersUpTo({required Object n, required Object chapter}) => '看了 ${n} 章，看到 ${chapter}';
 
-	/// zh-CN: '章节'
-	String get byChapters => '章节';
+	/// zh-CN: '这个月看得最多'
+	String get topComics => '这个月看得最多';
 
-	/// zh-CN: '最多一天 $value'
-	String peak({required Object value}) => '最多一天 ${value}';
+	/// zh-CN: '常看的类型'
+	String get topTags => '常看的类型';
 
-	/// zh-CN: '阅读时长从这个功能上线后开始记录；切到后台或同一页停留超过 5 分钟不计。'
-	String get timeNote => '阅读时长从这个功能上线后开始记录；切到后台或同一页停留超过 5 分钟不计。';
-
-	/// zh-CN: '同一章重看时，只算在最后一次阅读的那天。'
-	String get chaptersNote => '同一章重看时，只算在最后一次阅读的那天。';
-
-	/// zh-CN: '最常看的标签'
-	String get topTags => '最常看的标签';
-
-	/// zh-CN: '最常看的作者'
-	String get topAuthors => '最常看的作者';
-
-	/// zh-CN: '最常用的来源'
-	String get topSources => '最常用的来源';
-
-	/// zh-CN: '$n 部'
-	String comicCount({required Object n}) => '${n} 部';
+	/// zh-CN: '常看的作者'
+	String get topAuthors => '常看的作者';
 
 	/// zh-CN: '$n 章'
 	String chapterCount({required Object n}) => '${n} 章';
 
-	/// zh-CN: '不到 1 分钟'
-	String get lessThanMinute => '不到 1 分钟';
+	/// zh-CN: '${date}看了第一部漫画，到现在一共看过 $comics 部、$chapters 章。'
+	String total({required Object date, required Object comics, required Object chapters}) => '${date}看了第一部漫画，到现在一共看过 ${comics} 部、${chapters} 章。';
 
 	/// zh-CN: '$m 分钟'
 	String minutes({required Object m}) => '${m} 分钟';
+
+	/// zh-CN: '$h 小时'
+	String hours({required Object h}) => '${h} 小时';
 
 	/// zh-CN: '$h 小时 $m 分钟'
 	String hoursMinutes({required Object h, required Object m}) => '${h} 小时 ${m} 分钟';
@@ -7048,7 +7033,6 @@ extension on Translations {
 			'more.common' => '常用',
 			'more.others' => '其他',
 			'more.downloadTasks' => '下载任务',
-			'more.offlineShelf' => '离线书架',
 			'more.sync' => '同步',
 			'more.comicFollow' => '追更',
 			'more.changelog' => '更新日志',
@@ -7130,28 +7114,24 @@ extension on Translations {
 			'searchBookmark.probePages' => '向后找回页数',
 			'searchBookmark.probePagesSubtitle' => '跳转后锚点不在本页时，向后最多翻几页找（再向前找 1 页）',
 			'searchBookmark.deleted' => '书签已删除',
-			'stats.title' => '统计',
+			'stats.title' => '我的阅读',
 			'stats.empty' => '还没有阅读记录',
 			'stats.emptyHint' => '看几章漫画后再来看看吧',
-			'stats.today' => '今日阅读',
-			'stats.total' => '累计阅读',
-			'stats.comics' => '看过的漫画',
-			'stats.chapters' => '看过的章节',
-			'stats.favorites' => '收藏',
-			'stats.follows' => '追更',
-			'stats.recent' => '最近 30 天',
-			'stats.byTime' => '时长',
-			'stats.byChapters' => '章节',
-			'stats.peak' => ({required Object value}) => '最多一天 ${value}',
-			'stats.timeNote' => '阅读时长从这个功能上线后开始记录；切到后台或同一页停留超过 5 分钟不计。',
-			'stats.chaptersNote' => '同一章重看时，只算在最后一次阅读的那天。',
-			'stats.topTags' => '最常看的标签',
-			'stats.topAuthors' => '最常看的作者',
-			'stats.topSources' => '最常用的来源',
-			'stats.comicCount' => ({required Object n}) => '${n} 部',
+			'stats.previousMonth' => '上个月',
+			'stats.nextMonth' => '下个月',
+			'stats.summary' => ({required Object comics, required Object chapters}) => '看了 ${comics} 部漫画，一共 ${chapters} 章。',
+			'stats.summaryWithTime' => ({required Object comics, required Object chapters, required Object time}) => '看了 ${comics} 部漫画，一共 ${chapters} 章，大约 ${time}。',
+			'stats.daysRead' => ({required Object total, required Object days}) => '${total} 天里有 ${days} 天在看。',
+			'stats.noReading' => '这个月没有看漫画。',
+			'stats.dayChapters' => ({required Object n}) => '看了 ${n} 章',
+			'stats.dayChaptersUpTo' => ({required Object n, required Object chapter}) => '看了 ${n} 章，看到 ${chapter}',
+			'stats.topComics' => '这个月看得最多',
+			'stats.topTags' => '常看的类型',
+			'stats.topAuthors' => '常看的作者',
 			'stats.chapterCount' => ({required Object n}) => '${n} 章',
-			'stats.lessThanMinute' => '不到 1 分钟',
+			'stats.total' => ({required Object date, required Object comics, required Object chapters}) => '${date}看了第一部漫画，到现在一共看过 ${comics} 部、${chapters} 章。',
 			'stats.minutes' => ({required Object m}) => '${m} 分钟',
+			'stats.hours' => ({required Object h}) => '${h} 小时',
 			'stats.hoursMinutes' => ({required Object h, required Object m}) => '${h} 小时 ${m} 分钟',
 			'admin.title' => '管理',
 			'admin.status' => '运行状态',

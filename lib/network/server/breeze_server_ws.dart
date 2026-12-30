@@ -325,6 +325,9 @@ class BreezeServerWsClient {
     _dispatch(BreezeServerEvent.tryParse(message));
   }
 
+  /// 加入一条不是服务端发来的事件：漫画存在浏览器里时，变化由网页自己通知。
+  void addLocalEvent(String raw) => _dispatch(BreezeServerEvent.tryParse(raw));
+
   void _dispatch(BreezeServerEvent? event) {
     if (event == null || _events.isClosed) return;
     if (event.kind == BreezeServerEventKinds.hello) {

@@ -367,14 +367,19 @@ Web 端 = `flutter build web` + `rust/breeze-server`：界面与业务代码和 
 - **其它 FRB 调用**：由 `lib/util/rust/web_rust_api.dart` 实现，新增 FRB 函数如果会在 Web 端用到，要在这里补上。
 - **文件**：`IOOverrides` 把 `File` / `Directory` 转发到服务端（`server_file_system.dart`），
   只支持异步方法，业务代码不要用 `*Sync`。`Platform.*` 在 Web 端不可用，用 `platform_compat.dart`。
-- **阅读统计**（官方版没有）：阅读时长由 `ReadingTimeTracker` 累计，借用插件配置表存在
-  `breeze.reading_time` 名下，每天一个键；其余数字由 `lib/page/stats/reading_stats.dart` 从历史、已读、收藏、追更现算。
-  插件的标签、作者类型名不统一，新插件没进排行时看这个文件里的类型列表。
+- **我的阅读**（官方版没有，`lib/page/stats`）：给偶尔想看看的读者用，不加图表、排行和指标。
+  每天看了哪部、哪几章、多久由 `ReadingTimeTracker` 累计，借用插件配置表存在 `breeze.reading_time` 名下，
+  键是 `日期/本次启动的编号`，值总是累计（所以断网补交、多台设备都不会重复或互相覆盖）；早期的键只有日期，值是总毫秒数。
+  已读表重看时会改日期，只用来补上开始记录之前的日子。删掉历史的漫画不计入。
+  插件的标签、作者类型名不统一，新插件的没显示时看 `reading_stats.dart` 里的类型列表。
 - **字体**：中文等回退字体由 `script/web/fetch_fonts.py` 下载进部署包，网页不访问外部网站；
   升级 Flutter 后重新运行即可。脚本还会把常用字合成一个 `cjk-common.woff2`，启动时一次载入，
   避免浏览时逐块下载、反复重排文字。
-- **离线书架**：`web/offline*` 是不依赖 Flutter 和服务器的单独网页。`offline_download.js` 把漫画存进浏览器的
-  Cache Storage，`offline_sw.js` 只在断网时用 `offline.html` 代替打不开的页面。解析的测试是 `node --test script/web/offline_download.test.mjs`。
+- **下载到浏览器与断网**：Dart 照常读写数据库，不知道漫画存在哪里。`web/offline_sw.js`（Service Worker）拦下 `/api/v1`，
+  把浏览器里的下载记录、书架链接、下载任务并进服务端的结果，断网时用上次读到的数据回答；`offline_download.js` 执行下载队列、
+  导出 ZIP、存好应用文件；`offline_store.js` 是两者共用的资料库（IndexedDB，图片在 Cache Storage）。
+  **新增启动时必读的 `db_*` 函数，或改下载相关函数的参数时，要同步 `offline_sw.js`**，否则断网打不开。
+  应用文件没存好或已退出登录时退回 `offline.html`。测试是 `node --test script/web/offline_download.test.mjs`。
 - **毛玻璃**：用 `CalmBackdropBlur`，网页端会去掉模糊；直接写 `BackdropFilter` 会让手机滑动掉帧。
 - **本地调试**：先启动服务端，再用同源代理把 `/api` 转给它、其余转给 `flutter run -d web-server`；
   Web 端只访问同源的 `/api`。

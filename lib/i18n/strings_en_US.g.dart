@@ -1513,7 +1513,6 @@ class _Translations$more$en_US extends Translations$more$zh_CN {
 	@override String get common => 'Common';
 	@override String get others => 'Others';
 	@override String get downloadTasks => 'Download Tasks';
-	@override String get offlineShelf => 'Offline Shelf';
 	@override String get sync => 'Sync';
 	@override String get comicFollow => 'Updates';
 	@override String get changelog => 'Changelog';
@@ -1640,28 +1639,24 @@ class _Translations$stats$en_US extends Translations$stats$zh_CN {
 	final TranslationsEnUs _root; // ignore: unused_field
 
 	// Translations
-	@override String get title => 'Statistics';
+	@override String get title => 'My reading';
 	@override String get empty => 'Nothing read yet';
 	@override String get emptyHint => 'Read a few chapters and check back';
-	@override String get today => 'Read today';
-	@override String get total => 'Total reading time';
-	@override String get comics => 'Comics read';
-	@override String get chapters => 'Chapters read';
-	@override String get favorites => 'Favorites';
-	@override String get follows => 'Following';
-	@override String get recent => 'Last 30 days';
-	@override String get byTime => 'Time';
-	@override String get byChapters => 'Chapters';
-	@override String peak({required Object value}) => 'Best day: ${value}';
-	@override String get timeNote => 'Reading time is counted from when this feature was added. Time in the background, or over 5 minutes on one page, is left out.';
-	@override String get chaptersNote => 'A chapter read again counts only on the day it was last read.';
-	@override String get topTags => 'Top tags';
-	@override String get topAuthors => 'Top authors';
-	@override String get topSources => 'Top sources';
-	@override String comicCount({required Object n}) => '${n}';
+	@override String get previousMonth => 'Previous month';
+	@override String get nextMonth => 'Next month';
+	@override String summary({required Object comics, required Object chapters}) => 'Comics read: ${comics}. Chapters: ${chapters}.';
+	@override String summaryWithTime({required Object comics, required Object chapters, required Object time}) => 'Comics read: ${comics}. Chapters: ${chapters}. Time: about ${time}.';
+	@override String daysRead({required Object days, required Object total}) => 'Read on ${days} of ${total} days.';
+	@override String get noReading => 'Nothing read this month.';
+	@override String dayChapters({required Object n}) => '${n} ch. read';
+	@override String dayChaptersUpTo({required Object n, required Object chapter}) => '${n} ch. read, up to ${chapter}';
+	@override String get topComics => 'Most read this month';
+	@override String get topTags => 'Favorite genres';
+	@override String get topAuthors => 'Favorite authors';
 	@override String chapterCount({required Object n}) => '${n} ch.';
-	@override String get lessThanMinute => 'Under 1 min';
+	@override String total({required Object date, required Object comics, required Object chapters}) => 'First comic read on ${date}. ${comics} comics and ${chapters} chapters so far.';
 	@override String minutes({required Object m}) => '${m} min';
+	@override String hours({required Object h}) => '${h} h';
 	@override String hoursMinutes({required Object h, required Object m}) => '${h} h ${m} min';
 }
 
@@ -3503,7 +3498,6 @@ extension on TranslationsEnUs {
 			'more.common' => 'Common',
 			'more.others' => 'Others',
 			'more.downloadTasks' => 'Download Tasks',
-			'more.offlineShelf' => 'Offline Shelf',
 			'more.sync' => 'Sync',
 			'more.comicFollow' => 'Updates',
 			'more.changelog' => 'Changelog',
@@ -3585,28 +3579,24 @@ extension on TranslationsEnUs {
 			'searchBookmark.probePages' => 'Probe pages forward',
 			'searchBookmark.probePagesSubtitle' => 'When the anchor is not on the landed page, probe at most N pages forward (then 1 page backward)',
 			'searchBookmark.deleted' => 'Bookmark deleted',
-			'stats.title' => 'Statistics',
+			'stats.title' => 'My reading',
 			'stats.empty' => 'Nothing read yet',
 			'stats.emptyHint' => 'Read a few chapters and check back',
-			'stats.today' => 'Read today',
-			'stats.total' => 'Total reading time',
-			'stats.comics' => 'Comics read',
-			'stats.chapters' => 'Chapters read',
-			'stats.favorites' => 'Favorites',
-			'stats.follows' => 'Following',
-			'stats.recent' => 'Last 30 days',
-			'stats.byTime' => 'Time',
-			'stats.byChapters' => 'Chapters',
-			'stats.peak' => ({required Object value}) => 'Best day: ${value}',
-			'stats.timeNote' => 'Reading time is counted from when this feature was added. Time in the background, or over 5 minutes on one page, is left out.',
-			'stats.chaptersNote' => 'A chapter read again counts only on the day it was last read.',
-			'stats.topTags' => 'Top tags',
-			'stats.topAuthors' => 'Top authors',
-			'stats.topSources' => 'Top sources',
-			'stats.comicCount' => ({required Object n}) => '${n}',
+			'stats.previousMonth' => 'Previous month',
+			'stats.nextMonth' => 'Next month',
+			'stats.summary' => ({required Object comics, required Object chapters}) => 'Comics read: ${comics}. Chapters: ${chapters}.',
+			'stats.summaryWithTime' => ({required Object comics, required Object chapters, required Object time}) => 'Comics read: ${comics}. Chapters: ${chapters}. Time: about ${time}.',
+			'stats.daysRead' => ({required Object days, required Object total}) => 'Read on ${days} of ${total} days.',
+			'stats.noReading' => 'Nothing read this month.',
+			'stats.dayChapters' => ({required Object n}) => '${n} ch. read',
+			'stats.dayChaptersUpTo' => ({required Object n, required Object chapter}) => '${n} ch. read, up to ${chapter}',
+			'stats.topComics' => 'Most read this month',
+			'stats.topTags' => 'Favorite genres',
+			'stats.topAuthors' => 'Favorite authors',
 			'stats.chapterCount' => ({required Object n}) => '${n} ch.',
-			'stats.lessThanMinute' => 'Under 1 min',
+			'stats.total' => ({required Object date, required Object comics, required Object chapters}) => 'First comic read on ${date}. ${comics} comics and ${chapters} chapters so far.',
 			'stats.minutes' => ({required Object m}) => '${m} min',
+			'stats.hours' => ({required Object h}) => '${h} h',
 			'stats.hoursMinutes' => ({required Object h, required Object m}) => '${h} h ${m} min',
 			'admin.title' => 'Manage server',
 			'admin.status' => 'Status',
