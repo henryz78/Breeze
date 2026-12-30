@@ -493,7 +493,7 @@ Future<void> _runWebClient() async {
 Future<void> _loadCommonCjkFont() async {
   try {
     final loader = FontLoader('Noto Sans CJK SC')
-      ..addFont(rootBundle.load('fonts/cjk-common.woff2'));
+      ..addFont(rootBundle.load('fonts/cjk-common.ttf'));
     await loader.load();
   } catch (error) {
     logger.w('常用字体加载失败，改为按需下载', error: error);

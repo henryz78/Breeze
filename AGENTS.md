@@ -373,8 +373,8 @@ Web 端 = `flutter build web` + `rust/breeze-server`：界面与业务代码和 
   已读表重看时会改日期，只用来补上开始记录之前的日子。删掉历史的漫画不计入。
   插件的标签、作者类型名不统一，新插件的没显示时看 `reading_stats.dart` 里的类型列表。
 - **字体**：中文等回退字体由 `script/web/fetch_fonts.py` 下载进部署包，网页不访问外部网站；
-  升级 Flutter 后重新运行即可。脚本还会把常用字合成一个 `cjk-common.woff2`，启动时一次载入，
-  避免浏览时逐块下载、反复重排文字。
+  升级 Flutter 后重新运行即可。脚本还会把常用字合成一个 `cjk-common.ttf`，启动时一次载入，
+  避免浏览时逐块下载、反复重排文字。它不能存成 woff2：引擎换文字粗细时会重新解压整个字体，切换页面就会卡。
 - **下载到浏览器与断网**：Dart 照常读写数据库，不知道漫画存在哪里。`web/offline_sw.js`（Service Worker）拦下 `/api/v1`，
   把浏览器里的下载记录、书架链接、下载任务并进服务端的结果，断网时用上次读到的数据回答；`offline_download.js` 执行下载队列、
   导出 ZIP、存好应用文件；`offline_store.js` 是两者共用的资料库（IndexedDB，图片在 Cache Storage）。

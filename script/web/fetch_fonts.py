@@ -6,7 +6,7 @@
 中文等文字靠 Flutter 引擎内置的字体清单按需加载，清单随 SDK 版本变化，
 所以从当前 SDK 源码里读取。已下载的文件不会重复下载。
 
-清单里的中文字体分成一百多块，另外裁出一个常用字的 cjk-common.woff2，
+清单里的中文字体分成一百多块，另外裁出一个常用字的 cjk-common.ttf，
 由 App 启动时一次载入。需要 fonttools 与 brotli 模块。
 """
 
@@ -89,7 +89,8 @@ def build_common_font(source: Path, target: Path) -> None:
     missing = [c for c in "葬送的芙莉蓮间谍过家家鬼滅の刃，。！？" if ord(c) not in chars]
     if missing:
         sys.exit(f"常用字体缺字：{''.join(missing)}")
-    font.flavor = "woff2"
+    # 不能用 woff2：引擎换文字粗细时会把整个字体重新解压，切换页面就会卡。传输时由 package.sh 压缩。
+    font.flavor = None
     font.save(target)
     print(f"常用字 {len(chars)} 个，{target.stat().st_size / 1024 / 1024:.1f} MB -> {target}")
 
@@ -107,7 +108,7 @@ def main() -> None:
     # 其余都是分块，最大的那个是完整字体。
     chinese = [output / path for path in paths if path.startswith("notosanssc/")]
     whole = max(chinese, key=lambda path: path.stat().st_size)
-    build_common_font(whole, output / "cjk-common.woff2")
+    build_common_font(whole, output / "cjk-common.ttf")
     marker.touch()
     size = sum((output / path).stat().st_size for path in paths)
     print(f"{len(paths)} 个字体文件，共 {size / 1024 / 1024:.1f} MB -> {output}")
