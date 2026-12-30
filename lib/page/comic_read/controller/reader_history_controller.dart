@@ -49,16 +49,16 @@ class ReaderHistoryController {
   final _service = ReaderHistoryService.instance;
   StreamSubscription<String>? _statusSubscription;
   bool isSkipped = false;
-  bool _historyLoadCompleted = false;
+  late final Future<void> _historyLoad;
   bool _isHandlingHistoryScroll = false;
 
   Future<void> init() async {
-    await _service.loadHistory(
+    _historyLoad = _service.loadHistory(
       source: from,
       comicId: comicId,
       comicInfo: comicInfo,
     );
-    _historyLoadCompleted = true;
+    await _historyLoad;
     _statusSubscription = _service.statusStream.listen((status) {
       if (!stringSelectCubit.isClosed) {
         stringSelectCubit.setDate(status);
@@ -95,6 +95,16 @@ class ReaderHistoryController {
   Future<void> handleHistoryScroll(BuildContext context) async {
     if (isSkipped || _isHandlingHistoryScroll) return;
 
+    // 下载的图片在本机，常常比服务端的阅读记录先到；不等就会停在第一页。
+    if (isHistoryEntry()) {
+      try {
+        await _historyLoad;
+      } catch (_) {
+        return; // init 会报告这个错误。
+      }
+      if (!context.mounted || isSkipped || _isHandlingHistoryScroll) return;
+    }
+
     if (context.read<ReaderCubit>().state.currentSlot > 0) {
       isSkipped = true;
       return;
@@ -108,9 +118,7 @@ class ReaderHistoryController {
 
     if (!shouldScroll) {
       if (isHistoryEntry()) {
-        if (_historyLoadCompleted) {
-          isSkipped = true;
-        }
+        isSkipped = true;
         return;
       }
       final readSetting = readEffectiveSetting();

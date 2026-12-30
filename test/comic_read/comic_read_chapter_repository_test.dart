@@ -165,4 +165,44 @@ void main() {
       service.stop();
     }
   });
+
+  test('记录还没读到时，不能拿上一本漫画的页码来用', () async {
+    final service = ReaderHistoryService.instance;
+    NormalComicAllInfo infoOf(String id) => NormalComicAllInfo(
+      comicInfo: ComicInfo(
+        id: id,
+        title: id,
+        titleMeta: const [],
+        description: '',
+        cover: const ComicImage(id: 'cover', url: 'url', name: 'cover'),
+        metadata: const [],
+      ),
+      eps: const [],
+      recommend: const [],
+    );
+    Future<void> load(String id) =>
+        service.loadHistory(source: 'src', comicId: id, comicInfo: infoOf(id));
+
+    await load('c11');
+    service.markLoaded();
+    service.startPeriodicSave(
+      () => HistorySnapshot(
+        pageIndex: 5,
+        chapterOrder: 1,
+        epInfo: NormalComicEpInfo(epId: 'ch11', epName: '第 11 话'),
+      ),
+    );
+    service.stop();
+    for (var i = 0; i < 40 && service.lastPageIndex != 5; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(service.lastPageIndex, 5);
+
+    final loading = load('c12');
+    expect(service.lastPageIndex, 0);
+    await loading;
+
+    await load('c11');
+    expect(service.lastPageIndex, 5);
+  });
 }

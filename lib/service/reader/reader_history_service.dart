@@ -86,6 +86,7 @@ class ReaderHistoryService {
     _source = source;
     _comicId = comicId;
     _comicInfo = null;
+    _history = null;
     _markedChapterId = null;
     _lastSavedChapterId = null;
     _lastSavedChapterOrder = null;
@@ -99,11 +100,12 @@ class ReaderHistoryService {
       comicInfo: comicInfo,
     );
     if (epoch != _sessionEpoch) return;
-    _comicInfo = resolvedInfo;
 
     final loadedHistory = await database.histories.getByKey('$source:$comicId');
     if (epoch != _sessionEpoch) return;
     _history = loadedHistory;
+    // 有了它才会开始写入：读到旧记录之前写，会把进度覆盖成第一页。
+    _comicInfo = resolvedInfo;
 
     _cachedCover = resolvedInfo.cover;
     _cachedCreator = resolvedInfo.creator;
