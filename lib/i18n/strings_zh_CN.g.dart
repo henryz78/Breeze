@@ -4022,6 +4022,9 @@ class Translations$more$zh_CN {
 	/// zh-CN: '下载任务'
 	String get downloadTasks => '下载任务';
 
+	/// zh-CN: '离线书架'
+	String get offlineShelf => '离线书架';
+
 	/// zh-CN: '同步'
 	String get sync => '同步';
 
@@ -7045,6 +7048,7 @@ extension on Translations {
 			'more.common' => '常用',
 			'more.others' => '其他',
 			'more.downloadTasks' => '下载任务',
+			'more.offlineShelf' => '离线书架',
 			'more.sync' => '同步',
 			'more.comicFollow' => '追更',
 			'more.changelog' => '更新日志',

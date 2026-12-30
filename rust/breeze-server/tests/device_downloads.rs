@@ -84,6 +84,51 @@ async fn streams_a_zip_without_touching_the_disk() {
 }
 
 #[tokio::test]
+async fn streams_frames_for_the_offline_shelf() {
+    let state = device_state();
+    let (base, server) = common::spawn_image_server().await;
+    let uuid = "it-device-frames-uuid";
+    common::install_test_plugin(&state, uuid, &base).await;
+    let router = app(state);
+
+    let request = json!({ "source": uuid, "comicId": "comic-1" });
+    let prepared = common::post(&router, PREPARE, request).await.json();
+    assert_eq!(prepared["source"], json!(uuid));
+    assert_eq!(prepared["comicId"], json!("comic-1"));
+    assert_eq!(prepared["title"], json!("Test Comic"));
+    assert_eq!(prepared["chapters"][1]["id"], json!("ch2"));
+    assert_eq!(prepared["chapters"][1]["title"], json!("Chapter Two"));
+
+    let id = prepared["id"].as_str().unwrap();
+    let response = common::get(&router, &format!("{PREPARE}/{id}?format=frames")).await;
+    let content_type = &response.headers["content-type"];
+    assert_eq!(content_type, "application/octet-stream");
+    let mut rest = &response.body[..];
+    let mut next = || {
+        let (length, tail) = rest.split_first_chunk::<4>()?;
+        let (part, tail) = tail.split_at(u32::from_be_bytes(*length) as usize);
+        rest = tail;
+        Some(part.to_vec())
+    };
+    let mut names = Vec::new();
+    while let Some(name) = next() {
+        let content = next().unwrap();
+        assert!(!content.is_empty());
+        names.push(String::from_utf8(name).unwrap());
+    }
+    let expected = [
+        "1.Chapter One/1.png",
+        "1.Chapter One/2.png",
+        "2.Chapter Two/1.png",
+        "2.Chapter Two/2.png",
+        "comic_info.json",
+        "processed_comic_info.json",
+    ];
+    assert_eq!(names, expected);
+    server.abort();
+}
+
+#[tokio::test]
 async fn only_the_configured_target_is_available() {
     let state = device_state();
     let uuid = "it-device-only-uuid";

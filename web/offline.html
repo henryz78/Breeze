@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Breeze</title>
+  <link rel="manifest" href="/manifest.json">
+  <style>
+    :root { --bg: #f6f9fd; --card: #fff; --text: #1d2433; --muted: #5d6880; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #131823; --card: #1e2534; --text: #eef2fa; --muted: #a0abc2; }
+    }
+    [hidden] { display: none !important; }
+    html { background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+    body { margin: 0; }
+    button, select, a.button {
+      min-height: 44px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 12px;
+      background: var(--card); color: var(--text); font: inherit; cursor: pointer;
+      display: inline-flex; align-items: center; text-decoration: none;
+    }
+    :focus-visible { outline: 2px solid #4c8dff; outline-offset: 2px; }
+
+    #shelf {
+      max-width: 960px; margin: auto;
+      padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px);
+    }
+    #shelf header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    #shelf h1 { margin: 0; font-size: 22px; }
+    #summary { margin: 4px 0 20px; color: var(--muted); }
+    #comics {
+      display: grid; gap: 20px 14px; margin: 0; padding: 0; list-style: none;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    }
+    .open { display: block; width: 100%; padding: 0; background: none; text-align: start; }
+    .cover {
+      display: block; width: 100%; aspect-ratio: 3 / 4; border-radius: 12px;
+      background: var(--card); object-fit: cover;
+    }
+    .title {
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+      margin-top: 8px; overflow: hidden; font-weight: 600;
+    }
+    .detail { color: var(--muted); font-size: 14px; }
+    .delete { padding: 0; background: none; color: var(--muted); font-size: 14px; }
+
+    #reader { min-height: 100vh; background: #000; color: #fff; }
+    #pages { max-width: 900px; margin: auto; }
+    .page { display: flex; align-items: center; justify-content: center; aspect-ratio: 0.7; }
+    .page img { display: block; width: 100%; }
+    #bar {
+      position: fixed; inset: 0 0 auto; display: flex; align-items: center; gap: 8px;
+      padding: calc(env(safe-area-inset-top) + 8px) 12px 8px; background: #111c;
+    }
+    #bar button, #bar select, #next { background: #333; color: #fff; }
+    #bar select { flex: 1; min-width: 0; }
+    #position { min-width: 4em; text-align: end; font-variant-numeric: tabular-nums; }
+    #end { padding: 32px 16px calc(env(safe-area-inset-bottom) + 48px); text-align: center; }
+  </style>
+</head>
+<body>
+  <main id="shelf" hidden>
+    <header>
+      <h1 id="heading"></h1>
+      <a id="home" class="button" href="/"></a>
+    </header>
+    <p id="summary"></p>
+    <ul id="comics"></ul>
+  </main>
+  <main id="reader" hidden>
+    <div id="bar">
+      <button id="back"></button>
+      <select id="chapters"></select>
+      <span id="position"></span>
+    </div>
+    <div id="pages"></div>
+    <div id="end"><button id="next"></button></div>
+  </main>
+  <script type="module" src="/offline.js"></script>
+</body>
+</html>

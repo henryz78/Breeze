@@ -1513,6 +1513,7 @@ class _Translations$more$en_US extends Translations$more$zh_CN {
 	@override String get common => 'Common';
 	@override String get others => 'Others';
 	@override String get downloadTasks => 'Download Tasks';
+	@override String get offlineShelf => 'Offline Shelf';
 	@override String get sync => 'Sync';
 	@override String get comicFollow => 'Updates';
 	@override String get changelog => 'Changelog';
@@ -3502,6 +3503,7 @@ extension on TranslationsEnUs {
 			'more.common' => 'Common',
 			'more.others' => 'Others',
 			'more.downloadTasks' => 'Download Tasks',
+			'more.offlineShelf' => 'Offline Shelf',
 			'more.sync' => 'Sync',
 			'more.comicFollow' => 'Updates',
 			'more.changelog' => 'Changelog',

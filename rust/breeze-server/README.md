@@ -223,8 +223,10 @@ TLS 设置。写入顺序是「先应用到全局 HTTP 客户端，成功后再�
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| POST | `/api/v1/downloads/device` | `{source, comicId, chapters?}` → `{id}`，一小时内有效 |
-| GET | `/api/v1/downloads/device/{id}` | 边取图边打包的 ZIP，格式同上；中途出错时直接断开连接 |
+| POST | `/api/v1/downloads/device` | `{source, comicId, chapters?}` → `{id, source, comicId, title, chapters}`，一小时内有效；`chapters` 与包内目录的顺序一致 |
+| GET | `/api/v1/downloads/device/{id}?format=zip\|frames` | 边取图边打包的 ZIP（默认），格式同上；中途出错时直接断开连接 |
+
+`frames` 供网页的离线书架边收边存：内容与 ZIP 相同，每个文件依次是名字长度、名字、内容长度、内容，长度为大端 u32。
 
 ### 下载队列
 

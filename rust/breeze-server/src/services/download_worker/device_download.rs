@@ -22,7 +22,7 @@ use crate::db::plugins::now_millis;
 use crate::download_model::{self, Chapter, normalized_path, text};
 use crate::services::export::{
     ExportEntry, ExportSource, chapter_folder, image_extension, info_entries, page_name,
-    safe_entry_name, stream_zip,
+    safe_entry_name, stream_frames, stream_zip,
 };
 use crate::services::image_store::ImageRequest;
 
@@ -59,8 +59,8 @@ impl DeviceDownload {
 }
 
 impl DownloadService {
-    /// 取详情并选好章节，返回下载编号。`chapters` 为空表示整本。
-    pub async fn prepare_device_download(&self, request: EnqueueRequest) -> Result<String> {
+    /// 取详情并选好章节，返回下载编号，以及包里依次有哪些章节。`chapters` 为空表示整本。
+    pub async fn prepare_device_download(&self, request: EnqueueRequest) -> Result<Value> {
         let inner = &self.inner;
         if !inner.settings.current().download_to_device {
             bail!("downloads to the device are disabled");
@@ -95,19 +95,28 @@ impl DownloadService {
             detail,
             chapters,
         };
+        let prepared = json!({
+            "id": id,
+            "source": download.source,
+            "comicId": download.comic_id,
+            "title": text(download.detail["comicInfo"].get("title")),
+            "chapters": download.chapters,
+        });
         let mut downloads = inner
             .device_downloads
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         downloads.retain(|_, download| now - download.created_at < EXPIRES_AFTER_MS);
-        downloads.insert(id.clone(), Arc::new(download));
-        Ok(id)
+        downloads.insert(id, Arc::new(download));
+        Ok(prepared)
     }
 
-    /// 开始传输，返回（不带扩展名的文件名，ZIP 字节流）；编号无效时为 `None`。
+    /// 开始传输，返回（不带扩展名的文件名，字节流）；编号无效时为 `None`。
+    /// `as_frames` 为真时不打包成 ZIP，见 [`stream_frames`]。
     pub fn stream_to_device(
         &self,
         id: &str,
+        as_frames: bool,
     ) -> Option<(String, ReceiverStream<io::Result<Bytes>>)> {
         let download = self
             .inner
@@ -142,7 +151,12 @@ impl DownloadService {
             }
         });
         let entries = std::iter::from_fn(move || receiver.blocking_recv());
-        Some((name, stream_zip(entries)))
+        let stream = if as_frames {
+            stream_frames(entries)
+        } else {
+            stream_zip(entries)
+        };
+        Some((name, stream))
     }
 }
 

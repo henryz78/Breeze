@@ -373,6 +373,8 @@ Web 端 = `flutter build web` + `rust/breeze-server`：界面与业务代码和 
 - **字体**：中文等回退字体由 `script/web/fetch_fonts.py` 下载进部署包，网页不访问外部网站；
   升级 Flutter 后重新运行即可。脚本还会把常用字合成一个 `cjk-common.woff2`，启动时一次载入，
   避免浏览时逐块下载、反复重排文字。
+- **离线书架**：`web/offline*` 是不依赖 Flutter 和服务器的单独网页。`offline_download.js` 把漫画存进浏览器的
+  Cache Storage，`offline_sw.js` 只在断网时用 `offline.html` 代替打不开的页面。解析的测试是 `node --test script/web/offline_download.test.mjs`。
 - **毛玻璃**：用 `CalmBackdropBlur`，网页端会去掉模糊；直接写 `BackdropFilter` 会让手机滑动掉帧。
 - **本地调试**：先启动服务端，再用同源代理把 `/api` 转给它、其余转给 `flutter run -d web-server`；
   Web 端只访问同源的 `/api`。

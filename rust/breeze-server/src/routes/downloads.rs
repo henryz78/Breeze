@@ -320,24 +320,40 @@ pub async fn prepare_device(
     State(state): State<AppState>,
     Json(request): Json<EnqueueRequest>,
 ) -> ApiResult<Json<Value>> {
-    let id = state
+    let prepared = state
         .downloads
         .prepare_device_download(request)
         .await
         .map_err(|error| ApiError::bad_request(format!("{error:#}")))?;
-    Ok(Json(json!({ "id": id })))
+    Ok(Json(prepared))
 }
 
-/// `GET /api/v1/downloads/device/{id}`：边取图边打包，不写服务端磁盘。
+/// `GET /api/v1/downloads/device/{id}?format=zip|frames`
+#[derive(Debug, Deserialize)]
+pub struct DeviceQuery {
+    #[serde(default)]
+    pub format: Option<String>,
+}
+
+/// 边取图边传，不写服务端磁盘；`frames` 供网页存进离线书架。
 pub async fn stream_device(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    Query(query): Query<DeviceQuery>,
 ) -> ApiResult<Response> {
+    let as_frames = query.format.as_deref() == Some("frames");
     let (name, stream) = state
         .downloads
-        .stream_to_device(&id)
+        .stream_to_device(&id, as_frames)
         .ok_or_else(|| ApiError::not_found("this download has expired"))?;
-    Ok(zip_response(stream, &format!("{name}.zip")))
+    let mut response = zip_response(stream, &format!("{name}.zip"));
+    if as_frames {
+        response.headers_mut().insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/octet-stream"),
+        );
+    }
+    Ok(response)
 }
 
 fn zip_response(stream: ReceiverStream<io::Result<Bytes>>, file_name: &str) -> Response {

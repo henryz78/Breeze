@@ -164,18 +164,27 @@ class DownloadServiceManager {
     await backend.enqueueAll(tasks);
   }
 
-  /// 每本漫画交给浏览器下载成一个 ZIP。
+  /// 每本漫画存进浏览器的离线书架；浏览器不支持时下载成一个 ZIP。
   Future<void> _saveToDevice(List<DownloadTaskJson> tasks) async {
     final client = ServerSession.instance.requireClient;
     final comics = groupBy(
       tasks,
       (task) => buildDownloadTaskKey(task.from, task.comicId),
     );
-    for (final chapters in comics.values) {
+    for (final tasks in comics.values) {
+      final source = tasks.first.from;
+      final comicId = tasks.first.comicId;
+      final chapters = [for (final task in tasks) task.chapterKey];
+      final isSaved = saveToOfflineShelf({
+        'source': source,
+        'comicId': comicId,
+        'chapters': chapters,
+      });
+      if (isSaved) continue;
       final url = await client.prepareDeviceDownload(
-        source: chapters.first.from,
-        comicId: chapters.first.comicId,
-        chapters: [for (final task in chapters) task.chapterKey],
+        source: source,
+        comicId: comicId,
+        chapters: chapters,
       );
       downloadFromUrl(url);
     }

@@ -210,9 +210,27 @@ pub fn stream_zip<I>(entries: I) -> ReceiverStream<Result<Bytes, io::Error>>
 where
     I: IntoIterator<Item = io::Result<ExportEntry>> + Send + 'static,
 {
+    stream_with(entries, write_archive)
+}
+
+/// 离线书架用的格式：每个文件依次是名字长度、名字、内容长度、内容，长度为大端 u32。
+///
+/// ZIP 要收完才能读；这种格式浏览器可以边收边存，大本漫画不会占满手机内存。
+pub fn stream_frames<I>(entries: I) -> ReceiverStream<Result<Bytes, io::Error>>
+where
+    I: IntoIterator<Item = io::Result<ExportEntry>> + Send + 'static,
+{
+    stream_with(entries, write_frames)
+}
+
+fn stream_with<I, W>(entries: I, write: W) -> ReceiverStream<Result<Bytes, io::Error>>
+where
+    I: Send + 'static,
+    W: FnOnce(I, mpsc::Sender<Result<Bytes, io::Error>>) -> io::Result<()> + Send + 'static,
+{
     let (tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
     tokio::task::spawn_blocking(move || {
-        if let Err(error) = write_archive(entries, tx.clone()) {
+        if let Err(error) = write(entries, tx.clone()) {
             // 客户端断开时 send 会失败，无需再报。
             let _ = tx.blocking_send(Err(error));
         }
@@ -246,6 +264,26 @@ fn write_archive(
 
     // `new_stream` 的 finish 返回 StreamWriter，取出内部的 channel writer 再收尾。
     let writer = zip.finish().map_err(to_io_error)?.into_inner();
+    writer.finish()
+}
+
+fn write_frames(
+    entries: impl IntoIterator<Item = io::Result<ExportEntry>>,
+    tx: mpsc::Sender<Result<Bytes, io::Error>>,
+) -> io::Result<()> {
+    let mut writer = ChannelWriter::new(tx);
+    for entry in entries {
+        let entry = entry?;
+        let content = match entry.source {
+            ExportSource::Bytes(bytes) => bytes,
+            ExportSource::File(path) => std::fs::read(path)?,
+        };
+        for part in [entry.name.as_bytes(), content.as_slice()] {
+            let length = u32::try_from(part.len()).map_err(io::Error::other)?;
+            writer.write_all(&length.to_be_bytes())?;
+            writer.write_all(part)?;
+        }
+    }
     writer.finish()
 }
 
