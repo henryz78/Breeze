@@ -4,7 +4,8 @@
 # ---- Web 端 ----
 # 产物与 CPU 架构无关，始终在构建机的架构上编译。
 FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS web-build
-ARG FLUTTER_VERSION=3.50.0
+# 与 .fvmrc 保持一致。3.50.0 有缺陷，网页文字会错位甚至卡死（flutter/flutter#193695）。
+ARG FLUTTER_VERSION=3.50.3
 RUN apt-get update \
     && apt-get install -y --no-install-recommends brotli ca-certificates curl git python3 python3-pip unzip xz-utils \
     && rm -rf /var/lib/apt/lists/*

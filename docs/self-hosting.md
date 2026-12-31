@@ -216,7 +216,7 @@ location / {
 ## 不用 Docker
 
 ```bash
-# Web 端：需要 Flutter 3.50.0、Python 3（带 fonttools、brotli 模块）与 brotli
+# Web 端：需要 Flutter 3.50.3、Python 3（带 fonttools、brotli 模块）与 brotli
 python3 script/web/fetch_fonts.py /tmp/breeze-fonts
 flutter build web --wasm --release --no-web-resources-cdn
 script/web/package.sh build/web /tmp/breeze-fonts
