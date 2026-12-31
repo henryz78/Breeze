@@ -430,20 +430,29 @@ const isAppUp = () => Boolean(document.querySelector('flutter-view'));
 
 /** 存下这次启动用到的全部文件。整套存好后才换掉旧的，断网时不会混用两个版本。 */
 async function saveApp() {
-  const name = APP + document.lastModified;
-  if (await caches.match('/', { cacheName: name })) return;
+  // no-cache：不要 Service Worker 用存好的那份回答。
+  const latest = (path) => fetch(path, { cache: 'no-cache' });
+  const home = await latest('/');
+  if (!home.ok) return;
+  const name = APP + home.headers.get('last-modified');
+  const names = (await caches.keys()).filter((other) => other.startsWith(APP));
+  if (names.at(-1) === name && (await caches.match('/', { cacheName: name }))) return;
   const paths = performance
     .getEntriesByType('resource')
     .map((entry) => new URL(entry.name))
     .filter((url) => url.origin === location.origin && !url.pathname.startsWith('/api/'))
     .map((url) => url.pathname);
+  // 服务器退回旧版本时也要重新存，让它排到最后：最后的才是最新的。
+  await caches.delete(name);
   const cache = await caches.open(name);
-  // 首页最后存，有它就说明整套都在。
-  for (const path of [...new Set(paths), '/assets/AssetManifest.bin.json', '/manifest.json', '/']) {
-    const response = await fetch(path);
+  for (const path of new Set([...paths, '/assets/AssetManifest.bin.json', '/manifest.json'])) {
+    const response = await latest(path);
     if (response.ok) await cache.put(path, response);
   }
-  const old = (await caches.keys()).filter((other) => other.startsWith(APP) && other !== name);
+  // 首页最后存，有它就说明整套都在。
+  await cache.put('/', home);
+  // 上一份还有页面在用。
+  const old = names.filter((other) => other !== name).slice(0, -1);
   await Promise.all(old.map((other) => caches.delete(other)));
 }
 

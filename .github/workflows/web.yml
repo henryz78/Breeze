@@ -102,7 +102,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: 下载到浏览器的测试
-        run: node --test script/web/offline_download.test.mjs
+        run: node --test script/web/offline_download.test.mjs script/web/offline_sw.test.mjs
 
       - uses: docker/setup-buildx-action@v4
 

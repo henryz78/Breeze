@@ -1,5 +1,6 @@
 // 让原版界面能用上存在浏览器里的漫画，断网时也能打开：
-//   1. 应用文件：断网时用 offline_download.js 存好的那一份，没有时退回 offline.html；
+//   1. 应用文件：直接用 offline_download.js 存好的那一份，不必逐个问服务器有没有更新，打开快得多；
+//      新版本在后台存好，下次打开生效。断网又没有存过时退回 offline.html；
 //   2. 服务端接口：下载记录、书架链接、下载任务加上本机的，图片优先用本机的；
 //   3. 断网时，用最近一次读到的设置、阅读记录等回答，阅读记录先存着，连上后补交。
 // 其余请求原样交给服务端。
@@ -22,8 +23,8 @@ addEventListener('message', (event) => {
   if (event.data === 'claim') event.waitUntil(clients.claim());
 });
 
-/** 用存好的应用文件打开的页面：它的其余文件也要用同一份，不能混进新版本。 */
-const offlineClients = new Set();
+/** 用存好的应用文件打开的页面 → 那一份的名字：它的其余文件也要用同一份，不能混进新版本。 */
+const savedClients = new Map();
 
 addEventListener('fetch', (event) => {
   const { request } = event;
@@ -65,27 +66,34 @@ async function loadShell(request, pathname) {
   return (await tryFetch(request, PATIENCE_MS)) ?? (await matchIn(SHELL, pathname)) ?? Response.error();
 }
 
+/** 用户主动刷新，或 offline_download.js 检查新版本。 */
+const wantsLatest = (request) => request.cache === 'no-cache' || request.cache === 'reload';
+
 async function openApp(event) {
   const cache = await appCache();
   const app = cache && (await seen('auth/status'));
-  const response = await tryFetch(event.request, app && PATIENCE_MS);
-  if (response) return response;
-  if (!app) return (await matchIn(SHELL, '/offline.html')) ?? Response.error();
-  offlineClients.add(event.resultingClientId);
+  if (app) readEarly();
+  if (!app || wantsLatest(event.request)) {
+    const response = await tryFetch(event.request, app && PATIENCE_MS);
+    if (response) return response;
+    if (!app) return (await matchIn(SHELL, '/offline.html')) ?? Response.error();
+  }
+  savedClients.set(event.resultingClientId, cache);
   return matchIn(cache, '/');
 }
 
 async function loadFile(event, pathname) {
   const { request, clientId } = event;
-  if (!offlineClients.has(clientId)) {
+  const find = async (cache) => cache && (await matchIn(cache, pathname));
+  let saved = wantsLatest(request) ? null : await find(savedClients.get(clientId));
+  if (!saved) {
     const response = await tryFetch(request);
     // 字体和词典用到时才载入，存应用文件的那一刻可能还没有。
     const isLate = /^\/(fonts|opencc|assets)\//.test(pathname) && request.method === 'GET';
     if (response?.ok && isLate) event.waitUntil(saveAsset(request.url, response.clone()));
     if (response) return response;
+    saved = (await find(await appCache())) ?? (await matchIn(SHELL, pathname));
   }
-  const cache = await appCache();
-  const saved = (cache && (await matchIn(cache, pathname))) ?? (await matchIn(SHELL, pathname));
   if (!saved) return fetch(request);
   return request.method === 'HEAD' ? new Response(null, saved) : saved;
 }
@@ -136,6 +144,35 @@ function route(request, path) {
   });
 }
 
+/** 应用启动时依次要读的数据。一个一个问，手机网络上每个都要多等一个来回，所以打开页面时一起先问。 */
+const STARTUP = [
+  ['db_user_settings_get', {}],
+  ['db_plugins_list_infos', {}],
+  ['db_plugins_get_info_by_uuid', { uuid: 'zephyr_local_comic' }],
+  ['db_plugins_get_script_by_uuid', { uuid: 'zephyr_local_comic' }],
+];
+const EARLY_MS = 15000;
+const early = new Map();
+
+function readEarly() {
+  early.clear();
+  const at = Date.now();
+  const ask = (key, request) => early.set(key, { at, response: tryFetch(request, PATIENCE_MS) });
+  ask('auth/status', new Request(`${API}auth/status`));
+  for (const [name, args] of STARTUP) ask(`${name} ${JSON.stringify(args)}`, databaseRequest(name, args));
+}
+
+/** 用提前问到的回答；没有、过期或出错时照常去问。和 tryFetch 一样，服务器连不上时返回 null。 */
+async function takeEarly(key, ask) {
+  const entry = early.get(key);
+  if (!entry || Date.now() - entry.at > EARLY_MS) return ask();
+  const response = await entry.response;
+  // 等待期间可能刚写入过，那份就旧了。
+  if (early.get(key) !== entry) return ask();
+  if (!response) return null;
+  return response.ok ? response.clone() : ask();
+}
+
 const json = (value, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 
@@ -143,7 +180,10 @@ const seen = (key) => store.get('seen', key);
 const remember = (key, text) => store.put('seen', text, key).catch(() => {});
 
 async function readStatus(request) {
-  const response = await tryFetch(request, (await seen('auth/status')) && PATIENCE_MS);
+  const patience = (await seen('auth/status')) && PATIENCE_MS;
+  const response = await takeEarly('auth/status', () => tryFetch(request, patience));
+  // 只用一次：登录、退出后要重新问。
+  early.delete('auth/status');
   if (!response) {
     const text = await seen('auth/status');
     if (!text) throw new Offline();
@@ -168,14 +208,16 @@ async function logout(request) {
   return fetch(request);
 }
 
-/** 调用服务端的数据库函数，返回响应文本，空值为 null。 */
-async function askServer(name, args, handle = 0) {
-  const request = new Request(`${API}db/${name}`, {
+const databaseRequest = (name, args, handle = 0) =>
+  new Request(`${API}db/${name}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json; charset=utf-8' },
     body: JSON.stringify({ handle, args }),
   });
-  const response = await tryFetch(request, MERGE_PATIENCE_MS);
+
+/** 调用服务端的数据库函数，返回响应文本，空值为 null。 */
+async function askServer(name, args, handle = 0) {
+  const response = await tryFetch(databaseRequest(name, args, handle), MERGE_PATIENCE_MS);
   if (!response) throw new Offline();
   if (!response.ok) throw new Refused(response);
   return response.status === 204 ? null : response.text();
@@ -196,6 +238,7 @@ const isLocal = (name, { typeData = 'download' }) => LOCAL.test(name) && typeDat
 async function callDatabase(request, name) {
   const { handle, args } = await request.clone().json();
   const key = `${name} ${JSON.stringify(args)}`;
+  if (!isReplayed(name)) early.clear();
   const server = (otherArgs = args, otherName = name) => askServer(otherName, otherArgs, handle);
   const answer = isLocal(name, args) ? localHandlers[name.replace(LOCAL, '$1.')] : otherHandlers[name];
   let result;
@@ -203,7 +246,8 @@ async function callDatabase(request, name) {
     result = await answer(args, server);
   } else {
     // 不涉及本机数据，不限时间：备份、导入等可能很久。
-    const response = await tryFetch(request, isReplayed(name) && (await seen(key)) && PATIENCE_MS);
+    const patience = isReplayed(name) && (await seen(key)) && PATIENCE_MS;
+    const response = await takeEarly(key, () => tryFetch(request, patience));
     if (response) {
       if (response.ok && isReplayed(name)) await remember(key, (await response.clone().text()) || null);
       return response;

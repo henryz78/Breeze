@@ -379,7 +379,9 @@ Web 端 = `flutter build web` + `rust/breeze-server`：界面与业务代码和 
   把浏览器里的下载记录、书架链接、下载任务并进服务端的结果，断网时用上次读到的数据回答；`offline_download.js` 执行下载队列、
   导出 ZIP、存好应用文件；`offline_store.js` 是两者共用的资料库（IndexedDB，图片在 Cache Storage）。
   **新增启动时必读的 `db_*` 函数，或改下载相关函数的参数时，要同步 `offline_sw.js`**，否则断网打不开。
-  应用文件没存好或已退出登录时退回 `offline.html`。测试是 `node --test script/web/offline_download.test.mjs`。
+  打开网页时直接用存好的应用文件，新版本在后台存好、下次打开生效，主动刷新则立即用新版；启动必读的数据由 `STARTUP` 列表一起先问，
+  新增时也加进去，否则手机上每多一个就多等一个来回。应用文件没存好或已退出登录时退回 `offline.html`。
+  测试是 `node --test script/web/offline_download.test.mjs script/web/offline_sw.test.mjs`。
 - **毛玻璃**：用 `CalmBackdropBlur`，网页端会去掉模糊；直接写 `BackdropFilter` 会让手机滑动掉帧。
 - **本地调试**：先启动服务端，再用同源代理把 `/api` 转给它、其余转给 `flutter run -d web-server`；
   Web 端只访问同源的 `/api`。
